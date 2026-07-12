@@ -139,26 +139,53 @@ StemSplit/
 
 ---
 
-## 🛠️ Build From Source
+## 🛠️ Build From Source & Developer Guide
 
-### Windows
+If you clone this repository to modify or run the source code directly, please follow these instructions:
 
-```bash
-pip install customtkinter demucs-onnx onnxruntime soundfile
-python desktop/gui.py   # run directly
-# or build EXE:
-cd desktop && build.bat
-```
+### 🪟 Windows Desktop (Python Source)
 
-### Android
+1. **Install Dependencies**:
+   ```bash
+   pip install -r desktop/requirements.txt
+   ```
+2. **First Run (Auto-Download)**:
+   When you run the script directly:
+   ```bash
+   python desktop/gui.py
+   ```
+   If the `desktop/models/` folder is empty, the underlying `demucs-onnx` framework will **automatically download** the required ONNX models from Hugging Face.
+3. **Packaging a Standalone EXE**:
+   If you wish to package your own executable using PyInstaller:
+   * Keep the downloaded `htdemucs_fp16weights.onnx` file inside the `desktop/models/` folder.
+   * Run the compile script:
+     ```bash
+     cd desktop
+     build.bat
+     ```
 
-```bash
-cd android
-./gradlew assembleDebug
-# APK: app/build/outputs/apk/debug/app-debug.apk
-```
+---
 
-> Requires Android Studio with SDK 36 and JDK 17+
+### 🤖 Android App (Kotlin/Gradle Source)
+
+Because Git ignores large binary assets (via `.gitignore`), **the model file is not checked into this repository**. You must supply it manually before compiling:
+
+1. **Download the ONNX Model**:
+   * Download the official HTDemucs model file: **[htdemucs.onnx](https://huggingface.co/huanz/demucs-onnx/resolve/main/htdemucs_fp16weights.onnx)** (~161 MB).
+2. **Place in Assets**:
+   * Create the assets directory if it doesn't exist: `android/app/src/main/assets/`
+   * Copy the downloaded model file into this directory and rename it exactly to:
+     ```
+     android/app/src/main/assets/htdemucs.onnx
+     ```
+3. **Compile with Gradle**:
+   * Open the `android/` project in Android Studio or compile via command line:
+     ```bash
+     cd android
+     ./gradlew assembleDebug
+     ```
+   * The generated APK will be available under:
+     `android/app/build/outputs/apk/debug/app-debug.apk`
 
 ---
 
