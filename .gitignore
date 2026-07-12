@@ -1,0 +1,37 @@
+﻿# ── Python / PyInstaller ──────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+*.spec
+desktop/build/
+desktop/dist/
+
+# ── Android / Gradle ──────────────────────────────────────────────────────────
+android/.gradle/
+android/local.properties
+android/app/build/
+android/.idea/
+*.iml
+android/captures/
+android/.externalNativeBuild/
+android/.cxx/
+android/keystore/
+
+# ── ONNX / Large model files ──────────────────────────────────────────────────
+*.onnx
+desktop/models/
+
+# ── OS junk ──────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── Secrets / Keys ───────────────────────────────────────────────────────────
+*.keystore
+*.jks
+*.env
