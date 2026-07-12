@@ -34,7 +34,9 @@ desktop.ini
 # ── Secrets / Keys ───────────────────────────────────────────────────────────
 *.keystore
 *.jks
+Key Store
 *.env
+
 
 # ── Test Outputs / Audio Outputs ──────────────────────────────────────────────
 desktop/test_output/
