@@ -6,12 +6,12 @@
 
 ### *Separate any song into vocals, drums, bass & more — 100% offline, no internet needed*
 
-[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Android-blueviolet?style=for-the-badge&logo=windows)](https://github.com/Freezy-DNA/StemSplit)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Android-blueviolet?style=for-the-badge&logo=windows)](https://github.com/Adnanfreezy/StemSplit)
 [![AI Engine](https://img.shields.io/badge/AI%20Engine-ONNX%20Runtime-00c7ff?style=for-the-badge&logo=onnx)](https://onnxruntime.ai/)
 [![Model](https://img.shields.io/badge/Model-htdemucs-9d4edd?style=for-the-badge)](https://github.com/facebookresearch/demucs)
-[![Offline](https://img.shields.io/badge/Works-100%25%20Offline-00e676?style=for-the-badge&logo=shield)](https://github.com/Freezy-DNA/StemSplit)
+[![Offline](https://img.shields.io/badge/Works-100%25%20Offline-00e676?style=for-the-badge&logo=shield)](https://github.com/Adnanfreezy/StemSplit)
 [![License](https://img.shields.io/badge/License-MIT-ff6b35?style=for-the-badge)](LICENSE)
-[![Android](https://img.shields.io/badge/Android-API%2026%2B-3ddc84?style=for-the-badge&logo=android)](https://github.com/Freezy-DNA/StemSplit)
+[![Android](https://img.shields.io/badge/Android-API%2026%2B-3ddc84?style=for-the-badge&logo=android)](https://github.com/Adnanfreezy/StemSplit)
 
 </div>
 
@@ -143,7 +143,7 @@ StemSplit/
 
 ### Windows
 
-1. Download `StemSplit.exe` from [Releases](https://github.com/Freezy-DNA/StemSplit/releases)
+1. Download `StemSplit.exe` from [Releases](https://github.com/Adnanfreezy/StemSplit/releases)
 2. Run it — no installation needed
 3. Select your audio file, choose mode, hit **Start**
 
@@ -151,7 +151,7 @@ StemSplit/
 
 ### Android
 
-1. Download `app-debug.apk` from [Releases](https://github.com/Freezy-DNA/StemSplit/releases)
+1. Download `app-debug.apk` from [Releases](https://github.com/Adnanfreezy/StemSplit/releases)
 2. Enable *Install unknown apps* in Android Settings
 3. Install and open StemSplit
 4. Pick your audio file, choose mode, tap **Separate Tracks**
@@ -248,11 +248,11 @@ The HTDemucs model is by Meta Research, licensed under [MIT](https://github.com/
 
 <div align="center">
 
-### Made with ❤️ by [Freezy-DNA](https://github.com/Freezy-DNA)
+### Made with ❤️ by [Adnanfreezy](https://github.com/Adnanfreezy)
 *Developer passionate about everything*
 
 ⭐ **Star this repo if StemSplit helped you!** ⭐
 
-[![GitHub stars](https://img.shields.io/github/stars/Freezy-DNA/StemSplit?style=social)](https://github.com/Freezy-DNA/StemSplit/stargazers)
+[![GitHub stars](https://img.shields.io/github/stars/Adnanfreezy/StemSplit?style=social)](https://github.com/Adnanfreezy/StemSplit/stargazers)
 
 </div>
