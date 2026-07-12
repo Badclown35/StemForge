@@ -1,4 +1,4 @@
-﻿# ── Python / PyInstaller ──────────────────────────────────────────────────────
+# ── Python / PyInstaller ──────────────────────────────────────────────────────
 __pycache__/
 *.py[cod]
 *.pyo
@@ -35,3 +35,12 @@ desktop.ini
 *.keystore
 *.jks
 *.env
+
+# ── Test Outputs / Audio Outputs ──────────────────────────────────────────────
+desktop/test_output/
+*.wav
+*.mp3
+*.flac
+*.m4a
+*.ogg
+
