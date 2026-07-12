@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
 
 ![StemSplit Banner](banner.png)
 
@@ -24,6 +24,28 @@
 Powered by Meta's **HTDemucs** model running via **ONNX Runtime**, StemSplit brings studio-quality stem separation to both Windows desktops and Android phones.
 
 ---
+
+## 💻 System Requirements
+
+Because audio stem separation uses complex deep learning neural networks, it is resource-intensive. Please check the system requirements below:
+
+### 🪟 Windows Desktop
+* **OS**: Windows 10 or 11 (64-bit)
+* **CPU**: Modern Intel or AMD processor with AVX2 support (required for ONNX Runtime CPU execution)
+* **RAM**: 8 GB minimum (16 GB recommended)
+* **GPU (Optional)**: 
+  * Any DirectX 12 compatible GPU for **DirectML** acceleration (Intel, AMD, NVIDIA)
+  * NVIDIA GPU with CUDA support for **CUDA** acceleration
+  * Recommended: At least **4 GB VRAM** (e.g. NVIDIA GTX 1660 Ti / RTX 3050 or higher)
+  * *Note: If your GPU runs out of video memory (VRAM) during chunk processing, StemSplit will automatically fallback to CPU execution without failing the separation.*
+
+### 🤖 Android App
+* **OS**: Android 8.0 (Oreo, API 26) or higher
+* **RAM**: 4 GB minimum (6 GB or higher recommended)
+  * *Note: Devices with less than 4 GB of RAM may experience out-of-memory (OOM) crashes due to the large memory footprint required for decoding MP3s and running ONNX model segments.*
+
+---
+
 
 ## 🖥️ Platforms
 
