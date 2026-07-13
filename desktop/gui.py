@@ -47,6 +47,18 @@ class StemSplitGUI(ctk.CTk):
         self.resizable(True, True)
         self.configure(fg_color=BG_COLOR)
         
+        # Set application window icon
+        icon_file = os.path.join(os.path.dirname(__file__), "icon.png")
+        if os.path.exists(icon_file):
+            try:
+                self.iconphoto(False, ctk.CTkImage(light_image=None, dark_image=None, size=(32, 32))) # placeholder or load direct
+                # Standard Tkinter photoimage way to set taskbar icon cleanly
+                from PIL import Image, ImageTk
+                img = Image.open(icon_file)
+                self.tk.call('wm', 'iconphoto', self._w, ImageTk.PhotoImage(img))
+            except Exception:
+                pass
+                
         self.text_queue    = queue.Queue()
         self.is_processing = False
         self._elapsed_start = 0.0
