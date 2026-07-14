@@ -5,4 +5,5 @@ soundfile==0.12.1
 librosa==0.10.1
 pyinstaller==6.5.0
 demucs-onnx
+sounddevice==0.5.5
 

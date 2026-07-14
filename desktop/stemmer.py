@@ -141,9 +141,9 @@ def separate_track(
         results = _do_separate(input_path, model, providers, precision)
 
     except Exception as e:
-        if gpu_active and _is_dml_error(e):
+        if gpu_active:
             cb(
-                f"⚠️ GPU ({ep_label}) crashed — retrying entirely on CPU...",
+                f"[Warning] GPU ({ep_label}) failed — retrying entirely on CPU...",
                 0.20,
             )
             # Shift chunk progress window so we don't overwrite the warning
@@ -158,13 +158,13 @@ def separate_track(
                 results = _do_separate(input_path, model, ["CPUExecutionProvider"], precision)
             except Exception as cpu_err:
                 _inference._chunk_progress_hook = None
-                cb(f"❌ CPU also failed: {cpu_err}", 1.0)
+                cb(f"[Error] CPU also failed: {cpu_err}", 1.0)
                 raise RuntimeError(
                     f"Both GPU and CPU separation failed.\nGPU: {e}\nCPU: {cpu_err}"
                 ) from cpu_err
         else:
             _inference._chunk_progress_hook = None
-            cb(f"❌ Error: {e}", 1.0)
+            cb(f"[Error] Error: {e}", 1.0)
             raise
     finally:
         _inference._chunk_progress_hook = None  # always clean up
@@ -185,7 +185,7 @@ def separate_track(
             sf.write(os.path.join(output_dir, f"{s}.wav"), results[s].T, native_sr)
 
     elapsed = time.time() - start_time
-    cb(f"✅ Done in {elapsed:.1f}s  —  files saved to output folder.", 1.0)
+    cb(f"[Done] Done in {elapsed:.1f}s  —  files saved to output folder.", 1.0)
     return results
 
 
