@@ -6,19 +6,29 @@ import queue
 import re
 import customtkinter as ctk
 from tkinter import filedialog, messagebox
+import numpy as np
+import soundfile as sf
+try:
+    import sounddevice as sd
+except Exception:
+    sd = None
+import glass_mixer
 from stemmer import separate_track
 
 # Set theme and base configuration
 ctk.set_appearance_mode("dark")
 
-# Futuristic Cyberpunk Color Palette
+# Futuristic Vision / Cyberpunk Color Palette
 BG_COLOR = "#08070d"          # Pure deep dark space
 CARD_BG = "#12101e"           # Dark violet-black panel
 ACCENT_PURPLE = "#9d4edd"     # Cyber purple accent
 ACCENT_PURPLE_HOVER = "#7b2cbf"# Deep purple hover
 ACCENT_CYAN = "#00f0ff"       # Neon cyan highlights
 ACCENT_CYAN_HOVER = "#0b4c54"  # Dark cyan hover
+ACCENT_PINK = "#ee75d2"       # Vision primary pink
+ACCENT_LIME = "#deee75"       # Vision tertiary lime
 TEXT_COLOR = "#e2e8f0"        # Sleek slate white
+TEXT_MUTED = "#94a3b8"        # Soft muted slate
 TERMINAL_TEXT = "#00ffcc"     # Matrix neon green-cyan
 TERMINAL_BG = "#030206"       # Pure black log screen
 
@@ -258,6 +268,20 @@ class StemSplitGUI(ctk.CTk):
             command=self.start_processing
         )
         self.start_button.pack(fill="x", pady=5)
+
+        self.mixer_button = ctk.CTkButton(
+            self.action_frame,
+            text="🎚️ OPEN VISION LIVE MIXER",
+            font=ctk.CTkFont(family="Consolas", size=13, weight="bold"),
+            height=38,
+            fg_color="#18132b",
+            hover_color="#2b214d",
+            border_color=ACCENT_PINK,
+            border_width=1,
+            text_color=ACCENT_PINK,
+            command=self.open_live_mixer
+        )
+        self.mixer_button.pack(fill="x", pady=(2, 6))
         
         self.progress_bar = ctk.CTkProgressBar(
             self.action_frame, 
@@ -491,7 +515,14 @@ class StemSplitGUI(ctk.CTk):
             elif messagebox.askyesno("Success", "Open output folder?"):
                 os.startfile(output_folder)
 
-    def open_live_mixer(self, stems_dir):
+    def open_live_mixer(self, stems_dir=None):
+        if not stems_dir:
+            stems_dir = self.out_entry.get().strip()
+            if not stems_dir or not os.path.exists(stems_dir):
+                stems_dir = filedialog.askdirectory(title="Select Separated Stems Directory")
+                if not stems_dir:
+                    return
+
         mode_val = self.mode_option.get()
         if "2-stem" in mode_val:
             mode = "2-stem"
@@ -499,9 +530,15 @@ class StemSplitGUI(ctk.CTk):
             mode = "4-stem"
         else:
             mode = "6-stem"
-            
-        mixer_win = LiveMixerWindow(self, stems_dir, mode)
-        mixer_win.focus()
+
+        try:
+            glass_mixer.launch_glass_mixer(stems_dir, mode)
+            self.status_label.configure(text="🎚️ Vision Glass Live Mixer running")
+            self.log(f"\n[Mixer] Vision Glass Live Mixer opened for: {stems_dir}\n")
+        except Exception as e:
+            self.log(f"\n[Mixer Warning] Launching native mixer fallback: {e}\n")
+            mixer_win = LiveMixerWindow(self, stems_dir, mode)
+            mixer_win.focus()
 
     def set_ui_state(self, state):
         self.file_entry.configure(state=state)

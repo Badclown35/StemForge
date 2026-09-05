@@ -1,8 +1,7 @@
-package com.example.stemsplit.ui.main
+﻿package com.example.stemsplit.ui.main
 
 import android.media.MediaPlayer
-import android.os.Handler
-import android.os.Looper
+import android.util.Log
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,6 +29,14 @@ import java.io.File
 import kotlin.math.roundToInt
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Vision UI Color Palette
+// ─────────────────────────────────────────────────────────────────────────────
+val VisionPink = Color(0xFFEE75D2)
+val VisionCyan = Color(0xFF75D8EE)
+val VisionLime = Color(0xFFDEEE75)
+val VisionPurple = Color(0xFF9375EE)
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Data model for each mixer channel
 // ─────────────────────────────────────────────────────────────────────────────
 data class MixerTrack(
@@ -49,39 +56,65 @@ fun LiveMixerScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // ── Theme State: Dark Cyber vs Vision Glass ───────────────────────────
+    var isVisionMode by remember { mutableStateOf(false) }
+
+    val bgBrush = if (isVisionMode) {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xFF261D42),
+                Color(0xFF161129),
+                Color(0xFF0E0A1A)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xFF0F0A1F),
+                Color(0xFF07050F),
+                Color(0xFF030206)
+            )
+        )
+    }
+
+    val cardBg = if (isVisionMode) Color(0x38FFFFFF) else Color(0x14FFFFFF)
+    val glassBorder = if (isVisionMode) Color(0x55FFFFFF) else Color(0x22FFFFFF)
+    val textPrimary = Color.White
+    val textSecondary = if (isVisionMode) Color(0xDDFFFFFF) else Color(0x99FFFFFF)
+
     // ── Build track list from available files ─────────────────────────────
-    val tracks = remember(mode) {
+    val tracks = remember(mode, stemsCacheDir) {
         if (mode == "2-stem") {
             listOfNotNull(
                 stemFile(stemsCacheDir, "vocals.wav")?.let {
-                    MixerTrack("Vocals", "🎤", it, Color(0xFF9D4EDD))
+                    MixerTrack("Vocals", "🎤", it, VisionPink)
                 },
                 stemFile(stemsCacheDir, "instrumental.wav")?.let {
-                    MixerTrack("Instrumental", "🎸", it, Color(0xFF00E5FF))
+                    MixerTrack("Instrumental", "🎸", it, VisionCyan)
                 },
             )
         } else {
             listOfNotNull(
                 stemFile(stemsCacheDir, "vocals.wav")?.let {
-                    MixerTrack("Vocals", "🎤", it, Color(0xFF9D4EDD))
+                    MixerTrack("Vocals", "🎤", it, VisionPink)
                 },
                 stemFile(stemsCacheDir, "drums.wav")?.let {
-                    MixerTrack("Drums", "🥁", it, Color(0xFFFF6B35))
+                    MixerTrack("Drums", "🥁", it, VisionCyan)
                 },
                 stemFile(stemsCacheDir, "bass.wav")?.let {
-                    MixerTrack("Bass", "🎵", it, Color(0xFF00E676))
+                    MixerTrack("Bass", "🎵", it, VisionLime)
                 },
                 stemFile(stemsCacheDir, "other.wav")?.let {
-                    MixerTrack("Melody", "🎹", it, Color(0xFFFFD60A))
+                    MixerTrack("Melody", "🎹", it, VisionPurple)
                 },
             )
         }
     }
 
     // ── Per-track state ───────────────────────────────────────────────────
-    val volumes  = remember { mutableStateListOf(*FloatArray(tracks.size) { 1f }.toTypedArray()) }
-    val muted    = remember { mutableStateListOf(*BooleanArray(tracks.size) { false }.toTypedArray()) }
-    val players  = remember { mutableStateListOf<MediaPlayer?>(*arrayOfNulls(tracks.size)) }
+    val volumes = remember(tracks.size) { mutableStateListOf(*FloatArray(tracks.size) { 1f }.toTypedArray()) }
+    val muted   = remember(tracks.size) { mutableStateListOf(*BooleanArray(tracks.size) { false }.toTypedArray()) }
+    val players = remember(tracks.size) { mutableStateListOf<MediaPlayer?>() }
 
     // ── Global playback state ─────────────────────────────────────────────
     var isPlaying    by remember { mutableStateOf(false) }
@@ -89,37 +122,56 @@ fun LiveMixerScreen(
     var durationMs   by remember { mutableStateOf(1L) }
     var isSeeking    by remember { mutableStateOf(false) }
 
-    // ── Initialise all MediaPlayers ───────────────────────────────────────
-    LaunchedEffect(Unit) {
+    // ── Initialise MediaPlayers safely ────────────────────────────────────
+    LaunchedEffect(tracks) {
+        players.forEach { runCatching { it?.release() } }
+        players.clear()
+
         tracks.forEachIndexed { i, track ->
-            val mp = MediaPlayer().apply {
-                setDataSource(track.file.absolutePath)
-                prepare()
-                setVolume(volumes[i], volumes[i])
-                isLooping = false
-                setOnCompletionListener {
-                    isPlaying = false
-                    positionMs = 0L
+            try {
+                val mp = MediaPlayer().apply {
+                    setDataSource(track.file.absolutePath)
+                    prepare()
+                    val v = if (muted.getOrElse(i) { false }) 0f else volumes.getOrElse(i) { 1f }
+                    setVolume(v, v)
+                    isLooping = false
+                    setOnCompletionListener {
+                        // Check if all players completed
+                        val anyActive = players.any { p ->
+                            try { p?.isPlaying == true } catch (_: Exception) { false }
+                        }
+                        if (!anyActive) {
+                            isPlaying = false
+                            positionMs = 0L
+                        }
+                    }
                 }
+                players.add(mp)
+                if (i == 0) {
+                    durationMs = mp.duration.toLong().coerceAtLeast(1L)
+                }
+            } catch (e: Exception) {
+                Log.e("LiveMixer", "Error preparing stem player: ${track.name}", e)
             }
-            players[i] = mp
-            if (i == 0) durationMs = mp.duration.toLong().coerceAtLeast(1L)
         }
     }
 
     // ── Cleanup on leave ──────────────────────────────────────────────────
     DisposableEffect(Unit) {
         onDispose {
-            players.forEach { it?.release() }
+            players.forEach { runCatching { it?.release() } }
+            players.clear()
         }
     }
 
-    // ── Position tracker (polling while playing) ──────────────────────────
+    // ── Position tracker ──────────────────────────────────────────────────
     LaunchedEffect(isPlaying) {
         while (isActive && isPlaying) {
             val p = players.firstOrNull { it != null }
             if (p != null && !isSeeking) {
-                positionMs = p.currentPosition.toLong()
+                runCatching {
+                    positionMs = p.currentPosition.toLong()
+                }
             }
             delay(50)
         }
@@ -127,22 +179,24 @@ fun LiveMixerScreen(
 
     // ── Helpers ───────────────────────────────────────────────────────────
     fun applyVolume(index: Int) {
-        val v = if (muted[index]) 0f else volumes[index]
-        players[index]?.setVolume(v, v)
+        if (index in players.indices) {
+            val v = if (muted.getOrElse(index) { false }) 0f else volumes.getOrElse(index) { 1f }
+            runCatching { players[index]?.setVolume(v, v) }
+        }
     }
 
     fun seekAll(ms: Long) {
-        players.forEach { it?.seekTo(ms.toInt()) }
+        players.forEach { runCatching { it?.seekTo(ms.toInt()) } }
         positionMs = ms
     }
 
     fun playAll() {
-        players.forEach { it?.start() }
+        players.forEach { runCatching { it?.start() } }
         isPlaying = true
     }
 
     fun pauseAll() {
-        players.forEach { it?.pause() }
+        players.forEach { runCatching { it?.pause() } }
         isPlaying = false
     }
 
@@ -151,199 +205,262 @@ fun LiveMixerScreen(
         seekAll(0L)
     }
 
-    // ── UI ────────────────────────────────────────────────────────────────
+    // ── UI Layout ─────────────────────────────────────────────────────────
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(BackgroundColor)
+            .background(bgBrush)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
 
-        // ── Header ────────────────────────────────────────────────────────
+        // ── Top Bar ───────────────────────────────────────────────────────
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(cardBg)
+                        .border(1.dp, glassBorder, CircleShape)
+                        .clickable { stopAll(); onBack() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("←", fontSize = 20.sp, color = textPrimary)
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(
+                        "🎚️ Live Mixer",
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 20.sp,
+                        color = VisionPink,
+                    )
+                    Text(
+                        "Vision Glass Engine",
+                        fontSize = 12.sp,
+                        color = textSecondary,
+                    )
+                }
+            }
+
+            // ── Vision Theme Toggle 👾 / 🕶️ ──────────────────────────────
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(CardBackgroundColor)
-                    .clickable { stopAll(); onBack() },
-                contentAlignment = Alignment.Center
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(if (isVisionMode) VisionPink.copy(alpha = 0.25f) else Color(0x18FFFFFF))
+                    .border(1.dp, if (isVisionMode) VisionPink else glassBorder, RoundedCornerShape(20.dp))
+                    .clickable { isVisionMode = !isVisionMode }
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
-                Text("←", fontSize = 20.sp, color = TextPrimaryColor)
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
                 Text(
-                    "🎚️ Live Mixer",
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 22.sp,
-                    color = TextPrimaryColor,
-                )
-                Text(
-                    "Blend stems in real time",
+                    text = if (isVisionMode) "🕶️ VISION" else "👾 DARK",
                     fontSize = 12.sp,
-                    color = TextSecondaryColor,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isVisionMode) VisionPink else VisionCyan
                 )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // ── Waveform-style position display ───────────────────────────────
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = CardBackgroundColor),
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                // Time labels
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(formatMs(positionMs), fontSize = 13.sp, color = AccentCyan, fontWeight = FontWeight.Bold)
-                    Text(formatMs(durationMs), fontSize = 13.sp, color = TextSecondaryColor)
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Seekbar
-                Slider(
-                    value = if (durationMs > 0) positionMs / durationMs.toFloat() else 0f,
-                    onValueChange = { frac ->
-                        isSeeking = true
-                        seekAll((frac * durationMs).toLong())
-                    },
-                    onValueChangeFinished = { isSeeking = false },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = SliderDefaults.colors(
-                        thumbColor        = AccentCyan,
-                        activeTrackColor  = AccentCyan,
-                        inactiveTrackColor = CardBackgroundColor,
-                    )
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Transport controls
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    // Rewind to start
-                    TransportButton(label = "⏮", size = 44.dp, color = TextSecondaryColor) {
-                        stopAll()
-                    }
-                    Spacer(modifier = Modifier.width(16.dp))
-
-                    // Play / Pause
-                    Box(
-                        modifier = Modifier
-                            .size(64.dp)
-                            .shadow(8.dp, CircleShape)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.radialGradient(listOf(AccentCyan.copy(alpha = 0.9f), AccentPurple))
-                            )
-                            .clickable { if (isPlaying) pauseAll() else playAll() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = if (isPlaying) "⏸" else "▶",
-                            fontSize = 26.sp,
-                            color = Color.White,
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(16.dp))
-
-                    // Stop
-                    TransportButton(label = "⏹", size = 44.dp, color = TextSecondaryColor) {
-                        stopAll()
-                    }
-                }
             }
         }
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // ── Channel strips ────────────────────────────────────────────────
-        Text(
-            "Channel Strips",
-            fontSize = 13.sp,
-            color = TextSecondaryColor,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 10.dp),
-        )
-
-        tracks.forEachIndexed { i, track ->
-            MixerChannelCard(
-                track      = track,
-                volume     = volumes[i],
-                isMuted    = muted[i],
-                onVolumeChange = { v ->
-                    volumes[i] = v
-                    applyVolume(i)
-                },
-                onMuteToggle = {
-                    muted[i] = !muted[i]
-                    applyVolume(i)
-                },
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // ── Reset / Solo hints ────────────────────────────────────────────
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            // Reset all volumes to 100%
-            OutlinedButton(
-                onClick = {
-                    tracks.indices.forEach { i ->
-                        volumes[i] = 1f
-                        muted[i]   = false
-                        applyVolume(i)
-                    }
-                },
-                modifier = Modifier.weight(1f),
-                shape  = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentCyan),
-                border = androidx.compose.foundation.BorderStroke(1.dp, AccentCyan.copy(alpha = 0.5f)),
+        if (tracks.isEmpty()) {
+            // Empty State Card
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(top = 30.dp),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = cardBg),
+                border = androidx.compose.foundation.BorderStroke(1.dp, glassBorder)
             ) {
-                Text("Reset Mix", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Column(
+                    modifier = Modifier.padding(28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("🎚️", fontSize = 48.sp)
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        "No Stems Loaded",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = VisionPink
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        "Run audio separation first to generate stem tracks for live mixing.",
+                        fontSize = 13.sp,
+                        color = textSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        } else {
+            // ── Master Transport Island (Frosted Glass) ───────────────────
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = cardBg),
+                border = androidx.compose.foundation.BorderStroke(1.dp, glassBorder)
+            ) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    // Time labels
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(formatMs(positionMs), fontSize = 15.sp, color = VisionCyan, fontWeight = FontWeight.Bold)
+                        Text(formatMs(durationMs), fontSize = 13.sp, color = textSecondary)
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Seekbar
+                    Slider(
+                        value = if (durationMs > 0) (positionMs / durationMs.toFloat()).coerceIn(0f, 1f) else 0f,
+                        onValueChange = { frac ->
+                            isSeeking = true
+                            seekAll((frac * durationMs).toLong())
+                        },
+                        onValueChangeFinished = { isSeeking = false },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = SliderDefaults.colors(
+                            thumbColor        = VisionCyan,
+                            activeTrackColor  = VisionCyan,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.15f),
+                        )
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Transport controls
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // Rewind
+                        TransportButton(label = "⏮", size = 44.dp, color = textSecondary, cardBg = cardBg, border = glassBorder) {
+                            stopAll()
+                            playAll()
+                        }
+                        Spacer(modifier = Modifier.width(18.dp))
+
+                        // Play / Pause
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .shadow(12.dp, CircleShape)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.radialGradient(listOf(VisionCyan, VisionPink))
+                                )
+                                .clickable { if (isPlaying) pauseAll() else playAll() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = if (isPlaying) "⏸" else "▶",
+                                fontSize = 26.sp,
+                                color = Color.White,
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(18.dp))
+
+                        // Stop
+                        TransportButton(label = "⏹", size = 44.dp, color = textSecondary, cardBg = cardBg, border = glassBorder) {
+                            stopAll()
+                        }
+                    }
+                }
             }
 
-            // Mute all
-            OutlinedButton(
-                onClick = {
-                    val allMuted = muted.all { it }
-                    tracks.indices.forEach { i ->
-                        muted[i] = !allMuted
-                        applyVolume(i)
-                    }
-                },
-                modifier = Modifier.weight(1f),
-                shape  = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF6B35)),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFF6B35).copy(alpha = 0.5f)),
-            ) {
-                Text(
-                    if (muted.all { it }) "Unmute All" else "Mute All",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // ── Channel strips ────────────────────────────────────────────
+            Text(
+                "VISION STEM CHANNELS",
+                fontSize = 12.sp,
+                color = VisionCyan,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.5.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp),
+            )
+
+            tracks.forEachIndexed { i, track ->
+                MixerChannelCard(
+                    track          = track,
+                    volume         = volumes.getOrElse(i) { 1f },
+                    isMuted        = muted.getOrElse(i) { false },
+                    cardBg         = cardBg,
+                    glassBorder    = glassBorder,
+                    textPrimary    = textPrimary,
+                    textSecondary  = textSecondary,
+                    onVolumeChange = { v ->
+                        if (i in volumes.indices) {
+                            volumes[i] = v
+                            applyVolume(i)
+                        }
+                    },
+                    onMuteToggle = {
+                        if (i in muted.indices) {
+                            muted[i] = !muted[i]
+                            applyVolume(i)
+                        }
+                    },
                 )
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // ── Reset / Mute All ──────────────────────────────────────────
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // Reset all
+                OutlinedButton(
+                    onClick = {
+                        tracks.indices.forEach { i ->
+                            if (i in volumes.indices) volumes[i] = 1f
+                            if (i in muted.indices) muted[i] = false
+                            applyVolume(i)
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    shape  = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = VisionCyan),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, VisionCyan.copy(alpha = 0.5f)),
+                ) {
+                    Text("🔄 Reset Mix", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+
+                // Mute all
+                OutlinedButton(
+                    onClick = {
+                        val anyUnmuted = muted.any { !it }
+                        tracks.indices.forEach { i ->
+                            if (i in muted.indices) muted[i] = anyUnmuted
+                            applyVolume(i)
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    shape  = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = VisionPink),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, VisionPink.copy(alpha = 0.5f)),
+                ) {
+                    Text(
+                        if (muted.all { it }) "🔊 Unmute All" else "🔇 Mute All",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
 
@@ -359,6 +476,10 @@ fun MixerChannelCard(
     track: MixerTrack,
     volume: Float,
     isMuted: Boolean,
+    cardBg: Color,
+    glassBorder: Color,
+    textPrimary: Color,
+    textSecondary: Color,
     onVolumeChange: (Float) -> Unit,
     onMuteToggle: () -> Unit,
 ) {
@@ -367,41 +488,36 @@ fun MixerChannelCard(
             .fillMaxWidth()
             .border(
                 1.dp,
-                if (isMuted) Color.Gray.copy(alpha = 0.3f) else track.color.copy(alpha = 0.4f),
-                RoundedCornerShape(14.dp),
+                if (isMuted) Color.Gray.copy(alpha = 0.25f) else track.color.copy(alpha = 0.45f),
+                RoundedCornerShape(16.dp),
             ),
-        shape  = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = CardBackgroundColor),
+        shape  = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = cardBg),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Emoji + label
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.width(56.dp),
+            // Hexagon-style Icon Box
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isMuted) Color.Gray.copy(alpha = 0.15f) else track.color.copy(alpha = 0.25f))
+                    .border(1.dp, if (isMuted) Color.Gray.copy(alpha = 0.3f) else track.color, RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center
             ) {
                 Text(
                     text     = track.emoji,
-                    fontSize = 22.sp,
-                    color    = if (isMuted) Color.Gray else track.color,
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text     = track.name,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color    = if (isMuted) Color.Gray else TextPrimaryColor,
-                    textAlign = TextAlign.Center,
+                    fontSize = 20.sp,
                 )
             }
 
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
-            // Volume slider + dB label
+            // Volume slider + Track info
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -409,15 +525,16 @@ fun MixerChannelCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text  = "Vol",
-                        fontSize = 11.sp,
-                        color = TextSecondaryColor,
+                        text  = track.name,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isMuted) Color.Gray else track.color,
                     )
                     // Volume % badge
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(track.color.copy(alpha = if (isMuted) 0.1f else 0.15f))
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(track.color.copy(alpha = if (isMuted) 0.1f else 0.2f))
                             .padding(horizontal = 8.dp, vertical = 2.dp),
                     ) {
                         Text(
@@ -436,24 +553,29 @@ fun MixerChannelCard(
                     colors   = SliderDefaults.colors(
                         thumbColor         = track.color,
                         activeTrackColor   = track.color,
-                        inactiveTrackColor = Color.Gray.copy(alpha = 0.25f),
-                        disabledThumbColor = Color.Gray.copy(alpha = 0.4f),
-                        disabledActiveTrackColor  = Color.Gray.copy(alpha = 0.3f),
-                        disabledInactiveTrackColor = Color.Gray.copy(alpha = 0.15f),
+                        inactiveTrackColor = Color.White.copy(alpha = 0.15f),
+                        disabledThumbColor = Color.Gray.copy(alpha = 0.3f),
+                        disabledActiveTrackColor  = Color.Gray.copy(alpha = 0.2f),
+                        disabledInactiveTrackColor = Color.Gray.copy(alpha = 0.1f),
                     ),
                 )
             }
 
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
             // Mute button
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(42.dp)
                     .clip(CircleShape)
                     .background(
-                        if (isMuted) Color(0xFF3A1010)
-                        else track.color.copy(alpha = 0.12f)
+                        if (isMuted) Color(0xFF4A1010)
+                        else track.color.copy(alpha = 0.15f)
+                    )
+                    .border(
+                        1.dp,
+                        if (isMuted) Color(0xFFFF4560) else track.color.copy(alpha = 0.4f),
+                        CircleShape
                     )
                     .clickable { onMuteToggle() },
                 contentAlignment = Alignment.Center,
@@ -475,14 +597,16 @@ private fun TransportButton(
     label: String,
     size: androidx.compose.ui.unit.Dp,
     color: Color,
+    cardBg: Color,
+    border: Color,
     onClick: () -> Unit,
 ) {
     Box(
         modifier = Modifier
             .size(size)
             .clip(CircleShape)
-            .background(CardBackgroundColor)
-            .border(1.dp, color.copy(alpha = 0.4f), CircleShape)
+            .background(cardBg)
+            .border(1.dp, border, CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -502,5 +626,5 @@ private fun formatMs(ms: Long): String {
     val totalSecs = ms / 1000
     val m = totalSecs / 60
     val s = totalSecs % 60
-    return "%d:%02d".format(m, s)
+    return "%02d:%02d".format(m, s)
 }
