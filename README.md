@@ -56,7 +56,10 @@ Because audio stem separation uses complex deep learning neural networks, it is 
 ### 🪟 Windows Desktop
 Built with **Python + CustomTkinter**
 
-- Futuristic cyberpunk dark UI
+- Dual theme support: Futuristic Cyberpunk Dark & Vision Pro Glass UI
+- 🎚️ **Built-in Native Live Mixer** — real-time stem blending directly in-app
+- 📊 Real-time animated audio spectrum visualizer
+- 🔇 Mute & Solo controls per stem + Custom mix WAV export
 - Real-time per-chunk progress with ETA
 - GPU acceleration (CUDA / DirectML)
 - Automatic GPU→CPU fallback on crash
@@ -86,18 +89,21 @@ Built with **Kotlin + Jetpack Compose**
 
 ---
 
-## 🎚️ Live Mixer (Android)
+## 🎚️ Live Mixer (Windows & Android)
 
-After separation, tap **"Open Live Mixer"** to blend your stems in real time:
+After separation, switch to the **Live Mixer** to blend your stems in real time:
 
 | Feature | Detail |
 |---|---|
 | 🎛️ Per-stem volume sliders | Drag to blend 0–100% in real time |
-| 🔇 Mute buttons | Silence any stem instantly |
+| 🔇 Mute & Solo buttons | Silence or isolate any stem instantly |
+| 📊 Dynamic Spectrum Visualizer | Live animated frequency bars synced to audio playback |
+| 💾 Export Custom Mix | Save your blended stems directly as a high-fidelity WAV file |
 | ⏮▶⏸⏹ Transport controls | Play, pause, stop, rewind |
 | ⏱️ Seekbar | Jump to any position — all stems stay in sync |
-| 🎨 Colour-coded channels | Vocals = Purple, Drums = Orange, Bass = Green |
+| 🎨 Colour-coded channels | Vocals = Purple, Drums = Orange, Bass = Green, Other = Cyan |
 | 🔁 Reset Mix | Restore all volumes to 100% in one tap |
+| 🕶️ Vision Theme Toggle | Switch between Dark Cyberpunk and Apple Vision Pro frosted glass aesthetics |
 
 ---
 
