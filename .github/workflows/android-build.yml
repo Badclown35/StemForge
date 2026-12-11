@@ -40,4 +40,4 @@ jobs:
 
       - name: Assemble debug APK
         working-directory: android
-        run: ./gradlew --no-daemon :app:assembleDebug
+        run: bash ./gradlew --no-daemon :app:assembleDebug
