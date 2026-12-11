@@ -1,163 +1,95 @@
-# StemForge 12-stem architecture
+# StemForge instrumental-only separation architecture
 
-Status: design target; not implemented yet.
+Status: design target; implementation and Android quality validation are still pending.
 
-StemForge is an offline-first Android **instrumental stem separator**. The Android app in this repository is based on the StemSplit Kotlin/Jetpack Compose application. Preserve its existing UI, foreground service, mixer, and build setup while the inference engine is upgraded.
+## Product scope
 
-## Product direction
+StemForge is an **instrumental-only** Android stem separator. It does not offer vocal isolation, lead-vocal tracks, backing-vocal tracks, or a vocal mode. The product is designed for instrumental music such as game soundtracks, electronic music, orchestral arrangements, and instrumental versions of Vocaloid-style tracks.
 
-- Primary workflow: instrumental music and game/Vocaloid-style backing tracks.
-- Do not spend default stem slots on lead vocals or backing vocals.
-- Vocal removal is not the primary goal. If a source contains vocals, keep an optional vocal-isolation/ignore-vocals utility separate from the instrumental stem layout; do not count it toward the 12 instrument tracks.
-- Standard mode: a smaller set of reliable instrument groups.
-- Expanded mode: up to 12 instrument-focused tracks, depending on which specialist models are installed and pass validation.
-- All inference runs locally. No song uploads or cloud inference.
-- Models are imported before going offline; inference must not require network access.
+- Standard mode: up to 6 useful instrument stems.
+- Expanded mode: up to 12 useful instrument stems.
+- All audio inference runs locally; no song uploads or cloud inference.
+- Models are imported/installed before offline use and verified by SHA-256.
+- Never label a vocal stem as an instrument. Vocal-trained outputs are not valid substitutes for instrument-specific separation.
 
-## The 12-track instrumental target
+## Expanded 12-track target
 
-The 12 outputs below replace the earlier lead-vocal/backing-vocal slots. They are a target layout, not a claim that one existing model already produces all 12 reliably.
+The expanded profile uses six drum components, three core instrument stems, two configurable specialist instrument stems, and one residual stem:
 
-| Final track | Parent / stage |
-|---|---|
-| Kick | Drums → drum-kit refinement |
-| Snare | Drums → drum-kit refinement |
-| Toms | Drums → drum-kit refinement |
-| Hi-hat | Drums → drum-kit refinement |
-| Ride | Drums → drum-kit refinement |
-| Crash / cymbals | Drums → drum-kit refinement |
-| Bass | Base separation |
-| Guitar | Base separation or guitar specialist |
-| Piano | Base separation or piano specialist |
-| Synths / electronic keys | Other → instrument refinement |
-| Strings | Other → instrument refinement |
-| Brass / winds | Other → instrument refinement |
+1. Kick
+2. Snare
+3. Toms
+4. Hi-hat
+5. Ride
+6. Crash
+7. Bass
+8. Guitar
+9. Piano / keys
+10. Specialist instrument A (user-selectable, model-dependent)
+11. Specialist instrument B (user-selectable, model-dependent)
+12. Other / residual
 
-If an instrument family is absent or a specialist cannot separate it cleanly, keep the parent group (for example, drums or other) rather than emitting empty or misleading child tracks. The app should show the actual available tracks for each job; "up to 12" is a ceiling, not a guarantee.
+Specialist targets may include synthesizers, strings, brass, woodwinds, mallet instruments, or orchestral percussion, but only when a compatible instrument-specific model is installed and validated. The two specialist slots are not fixed labels; the user can choose targets supported by the available model registry.
 
-## Candidate open-source research and adaptation policy
+This is a maximum-output target, not a promise that every track can be isolated from every recording. If a model cannot reliably isolate a selected source, do not emit a misleading or empty track. Retain a broader parent/residual stem and report fewer outputs.
 
-### sevagh/free-music-demixer
+## Pipeline
 
-Repository: https://github.com/sevagh/free-music-demixer
+1. Decode the user's local audio file to PCM and preserve source metadata.
+2. Run an instrument-focused base separator to produce broad instrument groups.
+3. Run drum-kit refinement to split the drum parent into kick, snare, toms, hi-hat, ride, and crash.
+4. Run up to two optional specialist instrument models sequentially against the appropriate parent stem or full mix, depending on each model's documented input contract.
+5. Replace a parent with its children only after successful inference and validation. Never include both a parent and its children in the same default reconstruction because this double-counts audio.
+6. Keep all output stems aligned in start time, duration, sample rate, and channel layout.
+7. Export WAV stems and a project manifest; ZIP export is a later milestone.
 
-Use it as a **reference implementation**, not as a drop-in Android engine:
-- Useful ideas to inspect: Demucs v4 C++ inference, segmented processing, overlap-add blending, WebAssembly portability, and its historical 4-/6-source model work.
-- The repository is archived and its README says it is an as-is snapshot.
-- The WASM/JavaScript code is MIT-licensed, but its README explicitly says the model weights and some website assets are proprietary/not covered by that license.
-- Do not copy or bundle its model weights/assets. Only adapt code after checking the exact file-level license and compatibility with Android NDK/ABI.
-- WASM is not the preferred Android runtime path here; native C++ or ONNX Runtime Mobile is more practical for the existing Kotlin app.
-
-### Other candidate implementations
-
-- [demucs-android](https://github.com/jPaauwe/demucs-android): candidate native Android HTDemucs 6-source engine. Verify its current code, license, model weights, ABI support, memory profile, and output quality before integration.
-- [demucs-onnx](https://github.com/StemSplit/demucs-onnx): candidate ONNX export/inference reference, including model variants and specialist stems. Treat it as a research candidate; verify that its exported models and runtime are actually compatible with Android and fully offline.
-- [hmcelik/stem-splitter](https://github.com/hmcelik/stem-splitter): useful reference for optional lead/backing vocal and drum-kit refinement concepts. StemForge's primary target is instrumental, so vocal splitting is not part of the 12-track layout.
-- [facebookresearch/demucs](https://github.com/facebookresearch/demucs): upstream model behavior and reference implementation.
-
-Do not combine model outputs just because their names match. Each adapter must declare its parent input, output labels, tensor format, sample rate, channel layout, model version, license, and expected memory. Test cross-model compatibility and alignment before chaining stages.
-
-## Pipeline design
-
-1. Decode the user's local audio file to PCM.
-2. Normalize channel layout and resample to the base model's expected input format.
-3. Run a validated base separation model. Candidate base outputs may include drums, bass, other, vocals, guitar, and piano.
-4. For instrumental-focused jobs, exclude vocals from the default mixer and output package. Do not silently treat vocals as an instrument.
-5. Run optional specialist refinements sequentially:
-   - drums → kick, snare, toms, hi-hat, ride, crash/cymbals
-   - other → synths/electronic keys, strings, brass/winds (only if a compatible specialist model is validated)
-   - bass, guitar, and piano may remain as parent stems unless a dedicated specialist improves them.
-6. Replace a parent stem with child stems only after the refinement stage succeeds and passes validation. Never include both a parent and its children in the default reconstruction because that double-counts audio.
-7. Preserve a shared start time, duration, sample rate, and channel alignment.
-8. Save lossless WAV stems and a project manifest. ZIP export is a later milestone.
-
-## Accuracy strategy
-
-Use an adapter-based model registry so StemForge can compare multiple model families without hardwiring the app to one implementation.
-
-- Build a small evaluation set of instrumental tracks across game music, orchestral, electronic, rock, and piano-led arrangements.
-- Measure separation quality per stem, bleed into neighboring stems, residual leakage, reconstruction error, and processing cost.
-- Run candidate models on the same source clips and compare results by instrument, not by repository popularity or model name.
-- Consider model ensembles or a second-pass specialist only when objective tests and listening tests show a repeatable improvement. Avoid averaging unrelated model outputs blindly.
-- Keep the original mixture and parent stems so users can fall back when a specialist result sounds worse.
-- Add an "uncertain / not detected" state instead of exporting silent tracks as if separation succeeded.
+A conventional Demucs six-stem model includes a vocals class. StemForge must not expose that class as a user-facing track or rename it into an instrument. If the chosen base model has a vocals output, treat it as an internal limitation: evaluate whether the model's instrument outputs plus residual are suitable, and use a separate instrument-trained model for the two specialist targets. Prefer an instrument-focused base model when one passes Android, license, and quality checks.
 
 ## Model adapter architecture
 
-Define a StemModelAdapter contract with:
+Keep model integrations independent through a common adapter contract:
 - stable model ID and version;
-- parent input stem type(s) and output stem names;
-- required sample rate / channel layout and tensor layout;
+- supported instrument target(s) and input stem type(s);
+- output names and tensor/audio format;
+- required sample rate and channel layout;
 - local model file path and expected SHA-256;
-- source-code and model-weight license metadata;
-- estimated memory requirement;
+- estimated memory requirement and supported Android ABIs;
 - cancellation and progress callbacks;
-- output validation (duration, sample rate, finite samples, non-silent output, alignment).
+- license and attribution metadata;
+- validation for duration, alignment, finite samples, non-silent output, and leakage.
 
-Each specialist model is an optional adapter. The base model and each refinement model can be updated independently.
+Each specialist model is optional. Never assume that a model trained for vocals or general demixing can isolate a specific instrument well.
 
-## Android integration
+## External project evaluation
 
-Keep the existing Kotlin app and foreground service. Add an engine orchestration layer:
-- SeparationPipeline: plans selected stages and manages temporary files.
-- StemModelRegistry: lists compatible, locally installed models.
-- StemModelAdapter: common interface for native / ONNX / other supported runtimes.
-- StemOutput: name, file URI, duration, sample rate, channel count, source stage, and quality status.
-- PipelineProgress: current stage, fraction, message, and cancellable state.
+- [free-music-demixer](https://github.com/sevagh/free-music-demixer): archived early browser-based Demucs v4/WebAssembly demo. Useful for studying Demucs inference, chunking, and overlap blending; not an Android engine to transplant directly. Its MIT code license does not automatically grant rights to redistribute separate model weights or dependencies.
+- [Demucs Android](https://github.com/jPaauwe/demucs-android): candidate native Android base engine; evaluate its six broad outputs and mobile memory/runtime before adoption.
+- [Stem Splitter](https://github.com/hmcelik/stem-splitter): research reference for specialist lead/backing and drum-kit refinement concepts; its Windows implementation is not a drop-in Android component.
+- [Music Source Separation Training](https://github.com/ZFTurbo/Music-Source-Separation-Training): candidate model catalog; each selected model requires separate runtime, license, and device validation.
 
-Use one refinement stage at a time by default. A six-stem native C++ engine or ONNX model can be integrated behind an adapter only after its exact model output contract is verified. Specialist models should be added only after runtime, Android ABI support, model license, and phone memory footprint are verified.
+These are research candidates, not pre-approved dependencies. Preserve upstream notices and review code and model-weight licenses separately.
 
-## Device and memory policy
+## Android integration and device policy
 
-- Default to one inference segment / one model stage at a time.
-- Do not run large refinement models concurrently on a phone.
-- Prefer CPU fallback if Vulkan is unstable; benchmark GPU support per device.
-- Estimate free memory before a job and show a warning if the selected pipeline is likely to exceed the device budget.
-- Support cancellation and clean up incomplete temporary outputs.
-- Keep the app usable while a foreground separation job runs.
+Keep the existing Kotlin/Jetpack Compose app, foreground service, mixer, and build setup. Add:
+- SeparationPipeline for stage planning and temporary-file lifecycle;
+- StemModelRegistry for compatible locally installed models;
+- StemModelAdapter for native, ONNX, or other supported runtimes;
+- StemOutput for name, file URI, duration, sample rate, channels, source stage, and quality status;
+- PipelineProgress for stage, fraction, message, and cancellation.
 
-## Offline and licensing requirements
+Run one refinement stage at a time by default. Avoid concurrent large models on mobile. Benchmark CPU and GPU paths on actual devices; use CPU fallback if acceleration is unstable. Estimate memory before starting, support cancellation, and clean up partial outputs. Do not add network access, telemetry, or audio uploads for inference.
 
-- Do not add the Android INTERNET permission for inference.
-- Do not add telemetry or upload audio.
-- Model installation may be done by manually importing files; verify each file's SHA-256 before loading.
-- Track source-code and model-weight licenses separately.
-- Preserve all upstream license files and attribution notices.
-- Do not bundle model weights in Git unless their license and repository size policy explicitly permit it.
+## Validation before advertising 12 tracks
 
-## Validation before advertising 12 stems
+For every selected model, test representative instrumental material with and without its target instrument; measure bleed into neighboring tracks; check alignment and finite samples; assess reconstruction; benchmark memory and runtime on physical Android hardware; test CPU-only execution and cancellation; and verify license/attribution. A correctly shaped output tensor is not proof of useful separation.
 
-For each adapter, test:
-- representative instrumental music with and without the target instrument;
-- bleed into neighboring stems;
-- duration and alignment against the original;
-- whether all output samples are finite and non-silent when expected;
-- whether child stems plus the residual reconstruct the parent reasonably;
-- memory use and runtime on a physical Android device;
-- CPU-only operation and cancellation;
-- license and redistribution rights.
+## Milestones
 
-If a refinement stage is unavailable or fails validation, keep its parent stem and report fewer outputs for that job.
+1. Preserve the current app/build and add model registry, adapter, and pipeline interfaces.
+2. Evaluate and integrate an instrument-capable Android base engine.
+3. Add sequential drum refinement.
+4. Add two configurable instrument-specialist adapters.
+5. Build a dynamic mixer that displays only validated instrument outputs.
+6. Add WAV/project export and device QA, starting with short audio files.
 
-## Current repository implementation gap
-
-The current Android `OnnxStemmer.kt` implementation exposes 2-stem and 4-stem paths and writes vocals/drums/bass/other or an instrumental sum. It does not yet implement the six-stem Android path, instrument specialists, or the 12-track pipeline. Do not advertise those features until the code, model files, and device tests exist.
-
-## Implementation milestones
-
-1. Foundation: preserve current app and build; add model/pipeline interfaces and a license inventory.
-2. Base engine: integrate and validate a base separator on arm64 Android.
-3. Instrumental mode: dynamic output list that excludes vocals by default and retains optional vocal utility separately.
-4. Drum refinement: validate kick, snare, toms, hi-hat, ride, and crash/cymbal separation.
-5. Harmonic refinement: evaluate synth/keys, strings, and brass/winds specialists from the residual/other stem.
-6. Accuracy bake-off: compare candidate models and optional ensembles on the same evaluation set.
-7. Studio: dynamic track list, synchronized playback, mute/solo/volume, export, and manifest.
-8. Device QA: test short files first, then longer files and low-memory conditions on physical Android devices.
-
-## Research references
-
-- [free-music-demixer](https://github.com/sevagh/free-music-demixer)
-- [Demucs Android native engine](https://github.com/jPaauwe/demucs-android)
-- [demucs-onnx](https://github.com/StemSplit/demucs-onnx)
-- [Stem Splitter refinement concepts](https://github.com/hmcelik/stem-splitter)
-- [Upstream Demucs](https://github.com/facebookresearch/demucs)
