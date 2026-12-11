@@ -16,7 +16,10 @@ object NativeEngine {
     const val MODEL_URL = "https://huggingface.co/adefossez/HTDemucs-6s/resolve/3c5ee475be622df764938de97e4281a7b07ffa58/5c90dfd2.safetensors"
     const val MODEL_SHA256 = "d2a1745f0744721f6b8ca5bf469b67c651ea5ed1b52998cab033b2158609d411"
 
-    val SOURCES: List<String> = listOf("drums", "bass", "other", "vocals", "guitar", "piano")
+    // Native model output order is fixed. The vocal slot is intentionally private
+    // and is never selectable or written by the app.
+    private val MODEL_OUTPUT_ORDER: List<String> =
+        listOf("drums", "bass", "other", "vocals", "guitar", "piano")
     val INSTRUMENT_SOURCES: Set<String> =
         linkedSetOf("drums", "bass", "other", "guitar", "piano")
 
@@ -87,8 +90,8 @@ object NativeEngine {
         gpu: Boolean = true,
         listener: ProgressListener? = null
     ): DoubleArray {
-        require(selected.all { it in SOURCES }) { "Unknown Demucs source selected." }
-        val write = BooleanArray(SOURCES.size) { SOURCES[it] in selected }
+        require(selected.all { it in INSTRUMENT_SOURCES }) { "Only instrument sources can be selected." }
+        val write = BooleanArray(MODEL_OUTPUT_ORDER.size) { MODEL_OUTPUT_ORDER[it] in selected }
         return nativeSeparate(
             prepared, outDir, write, threads.coerceAtLeast(1),
             computeThreads.coerceAtLeast(0), gpu, listener
