@@ -621,6 +621,7 @@ fun MainScreen(
                                     val file = File(context.cacheDir, "stems/instrumental.wav")
                                     if (file.exists()) shareAudioFile(context, file)
                                 }
+                            )
                         } else {
                             // Instrument-only stems; the model's vocal output is never surfaced.
                             PreviewPlayerCard(
