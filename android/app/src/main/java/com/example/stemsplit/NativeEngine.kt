@@ -4,12 +4,8 @@ import java.io.File
 import java.security.MessageDigest
 
 /**
- * Native, on-device Demucs v4.1.0 htdemucs_6s inference.
- * StemForge requests drums, bass, other, guitar and piano only; vocals are
- * never selected or written.
- *
- * Call from an IO/background worker. One segment at a time is conservative
- * for phones with around 4 GB RAM.
+ * JNI-compatible Kotlin facade for jPaauwe/demucs-android.
+ * The model has six outputs; StemForge selects only the five non-vocal ones.
  */
 object NativeEngine {
     fun interface ProgressListener {
@@ -20,11 +16,9 @@ object NativeEngine {
     const val MODEL_URL = "https://huggingface.co/adefossez/HTDemucs-6s/resolve/3c5ee475be622df764938de97e4281a7b07ffa58/5c90dfd2.safetensors"
     const val MODEL_SHA256 = "d2a1745f0744721f6b8ca5bf469b67c651ea5ed1b52998cab033b2158609d411"
 
-    /** Complete model source order, retained for JNI index compatibility. */
-    val SOURCES = listOf("drums", "bass", "other", "vocals", "guitar", "piano")
-
-    /** StemForge's instrument-only base outputs. */
-    val INSTRUMENT_SOURCES = linkedSetOf("drums", "bass", "other", "guitar", "piano")
+    val SOURCES: List<String> = listOf("drums", "bass", "other", "vocals", "guitar", "piano")
+    val INSTRUMENT_SOURCES: Set<String> =
+        linkedSetOf("drums", "bass", "other", "guitar", "piano")
 
     init { System.loadLibrary("sdengine_jni") }
 
@@ -42,7 +36,6 @@ object NativeEngine {
 
     data class InputStats(val durationSec: Double, val peakDb: Double?, val lufs: Double?)
 
-    /** Validates the downloaded weights before native code loads them. */
     fun validateModel(file: File): Boolean {
         if (!file.isFile || file.length() < 50_000_000L) return false
         val digest = MessageDigest.getInstance("SHA-256")
@@ -58,46 +51,63 @@ object NativeEngine {
     }
 
     @Synchronized
-    fun loadModel(weightsFile: File) {
-        require(validateModel(weightsFile)) { "Demucs model is missing or failed SHA-256 validation." }
-        val error = nativeLoadModel(weightsFile.absolutePath)
+    fun loadModel(path: String) {
+        val error = nativeLoadModel(path)
         check(error.isEmpty()) { error }
     }
 
-    /** Converts interleaved float32 PCM into the engine's 44.1 kHz stereo format. */
+    fun loadModel(file: File) {
+        require(validateModel(file)) { "Demucs weights are missing or failed SHA-256 validation." }
+        loadModel(file.absolutePath)
+    }
+
     fun prepareInput(
-        rawPcmFloat32: File, sampleRate: Int, channels: Int, preparedFile: File,
+        raw: String, sampleRate: Int, channels: Int, out: String,
         listener: ProgressListener? = null
     ) {
-        require(rawPcmFloat32.isFile) { "Decoded PCM input does not exist." }
-        require(sampleRate > 0 && channels > 0) { "Invalid PCM format." }
-        preparedFile.parentFile?.mkdirs()
-        val error = nativePrepareInput(
-            rawPcmFloat32.absolutePath, sampleRate, channels, preparedFile.absolutePath, listener
-        )
+        val error = nativePrepareInput(raw, sampleRate, channels, out, listener)
         check(error.isEmpty()) { error }
     }
 
-    fun analyze(preparedFile: File): InputStats {
-        require(preparedFile.isFile) { "Prepared audio does not exist." }
-        val values = nativeAnalyze(preparedFile.absolutePath)
-        return InputStats(values[0], values[1].takeUnless { it.isNaN() }, values[2].takeUnless { it.isNaN() })
+    fun analyze(prepared: String): InputStats {
+        val values = nativeAnalyze(prepared)
+        return InputStats(
+            values[0],
+            values[1].takeUnless { it.isNaN() },
+            values[2].takeUnless { it.isNaN() }
+        )
     }
 
-    /**
-     * Writes only the five instrument base stems. threads=1 avoids multiple
-     * model segments being resident at once on lower-memory phones.
-     */
+    fun separate(
+        prepared: String,
+        outDir: String,
+        selected: Set<String> = INSTRUMENT_SOURCES,
+        threads: Int = 1,
+        computeThreads: Int = 0,
+        gpu: Boolean = true,
+        listener: ProgressListener? = null
+    ): DoubleArray {
+        require(selected.all { it in SOURCES }) { "Unknown Demucs source selected." }
+        val write = BooleanArray(SOURCES.size) { SOURCES[it] in selected }
+        return nativeSeparate(
+            prepared, outDir, write, threads.coerceAtLeast(1),
+            computeThreads.coerceAtLeast(0), gpu, listener
+        )
+    }
+
     fun separateInstruments(
-        preparedFile: File, outputDir: File, threads: Int = 1, computeThreads: Int = 0,
-        gpu: Boolean = true, listener: ProgressListener? = null
+        preparedFile: File,
+        outputDir: File,
+        threads: Int = 1,
+        computeThreads: Int = 0,
+        gpu: Boolean = true,
+        listener: ProgressListener? = null
     ): DoubleArray {
         require(preparedFile.isFile) { "Prepared audio does not exist." }
         outputDir.mkdirs()
-        val write = BooleanArray(SOURCES.size) { SOURCES[it] in INSTRUMENT_SOURCES }
-        return nativeSeparate(
-            preparedFile.absolutePath, outputDir.absolutePath, write,
-            threads.coerceAtLeast(1), computeThreads.coerceAtLeast(0), gpu, listener
+        return separate(
+            preparedFile.absolutePath, outputDir.absolutePath,
+            INSTRUMENT_SOURCES, threads, computeThreads, gpu, listener
         )
     }
 
