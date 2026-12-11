@@ -2,35 +2,35 @@
 
 Status: design target; not implemented yet.
 
-StemForge is an offline-first Android music stem separator. The Android app currently in this repository is based on the StemSplit Kotlin/Jetpack Compose application. Preserve its existing UI, foreground service, mixer, and build setup while the inference engine is upgraded.
+StemForge is an offline-first Android music stem separator. The Android app in this repository is based on the StemSplit Kotlin/Jetpack Compose application. Preserve its existing UI, foreground service, mixer, and build setup while the inference engine is upgraded.
 
 ## Product target
 - Standard mode: up to 6 source tracks.
 - Expanded mode: up to 12 source tracks.
 - All inference runs locally. No song uploads or cloud inference.
-- Models are imported or installed before going offline; inference must not require network access.
-- Users can choose which refinement stages to run.
+- Models are imported before going offline; inference must not require network access.
+- Users choose which refinement stages to run.
 
 ## The 12-track target
 
-The expanded output is produced by a staged pipeline. The six-stem model is the first pass; optional specialist models refine selected parent stems.
+The expanded output is a staged pipeline: one six-stem base pass, followed by optional specialist refinements. The target 12 outputs are:
 
-| Final track | Parent / stage | Notes |
-|---|---|---|
-| Lead vocals | Vocals → vocal refinement | Specialist lead/backing split |
-| Backing vocals | Vocals → vocal refinement | Specialist lead/backing split |
-| Kick | Drums → drum-kit refinement | Specialist drum model |
-| Snare | Drums → drum-kit refinement | Specialist drum model |
-| Toms | Drums → drum-kit refinement | Specialist drum model |
-| Hi-hat | Drums → drum-kit refinement | Specialist drum model |
-| Cymbals | Drums → drum-kit refinement | Specialist drum model |
-| Bass | Base six-stem pass | Preserve as a base stem |
-| Acoustic guitar | Guitar → guitar refinement | Experimental until a suitable offline model is validated |
-| Electric guitar | Guitar → guitar refinement | Experimental until a suitable offline model is validated |
-| Piano | Base six-stem pass | Preserve as a base stem |
-| Other / residual | Base six-stem pass | Everything not reliably assigned elsewhere |
+| Final track | Parent / stage |
+|---|---|
+| Lead vocals | Vocals → vocal refinement |
+| Backing vocals | Vocals → vocal refinement |
+| Kick | Drums → drum-kit refinement |
+| Snare | Drums → drum-kit refinement |
+| Toms | Drums → drum-kit refinement |
+| Hi-hat | Drums → drum-kit refinement |
+| Ride | Drums → drum-kit refinement |
+| Crash | Drums → drum-kit refinement |
+| Bass | Base six-stem pass |
+| Guitar | Base six-stem pass |
+| Piano | Base six-stem pass |
+| Other / residual | Base six-stem pass |
 
-This is a maximum-output target, not a promise that every source can always be isolated cleanly. If a refinement model is unavailable, disabled, or fails validation, retain the parent stem (for example, drums.wav) rather than emitting empty or misleading child tracks.
+This is a maximum-output target, not a promise that every source can always be isolated cleanly. If a refinement model is unavailable, disabled, or fails validation, retain the parent stem (for example, drums.wav) rather than emitting empty or misleading child tracks. The guitar and piano outputs from the base six-stem model must also be evaluated for bleed and usefulness on real music.
 
 ## Pipeline design
 1. Decode the user's local audio file to PCM.
@@ -38,9 +38,8 @@ This is a maximum-output target, not a promise that every source can always be i
 3. Run the base HTDemucs 6s engine to produce drums, bass, other, vocals, guitar, and piano.
 4. Run optional refinement stages sequentially:
    - vocals → lead_vocals, backing_vocals
-   - drums → kick, snare, toms, hihat, cymbals
-   - guitar → acoustic_guitar, electric_guitar
-5. Replace a parent stem with its child stems only after the refinement stage succeeds and passes output validation. Never mix parent and child tracks into the same default reconstruction because that double-counts audio.
+   - drums → kick, snare, toms, hihat, ride, crash
+5. Replace a parent stem with its child stems only after the refinement stage succeeds and passes output validation. Never include both a parent and its children in the default reconstruction because that double-counts audio.
 6. Resample outputs to the source sample rate and preserve a shared start time, duration, and channel layout.
 7. Save lossless WAV stems and a project manifest. ZIP export is a later milestone.
 
@@ -69,7 +68,7 @@ Use one refinement stage at a time by default. The six-stem native C++ engine ca
 
 ## Device and memory policy
 - Default to one inference segment / one model stage at a time.
-- Do not run three large models concurrently on a phone.
+- Do not run large refinement models concurrently on a phone.
 - Prefer CPU fallback if Vulkan is unstable; benchmark GPU support per device.
 - Estimate free memory before a job and show a warning if the selected pipeline is likely to exceed the device budget.
 - Support cancellation and clean up incomplete temporary outputs.
@@ -94,20 +93,20 @@ A model is not considered supported merely because its output tensor has the rig
 - CPU-only operation and cancellation;
 - license and redistribution rights.
 
-The acoustic/electric guitar split is explicitly experimental until a suitable model is validated on Android. If it does not pass, the app should show one Guitar stem and report fewer than 12 outputs for that job.
+If either vocal or drum refinement is not available or does not pass validation, keep its parent stem and report fewer than 12 outputs for that job.
 
 ## Implementation milestones
 1. Foundation: preserve current app and build; add model/pipeline interfaces and license inventory.
 2. Base engine: integrate and validate the six-stem native engine on arm64 Android.
 3. Refinement framework: add sequential child-stem processing and parent replacement.
-4. Vocal and drum refinement: validate lead/backing and five-way drum outputs.
-5. Guitar refinement: research, license-check, and validate acoustic/electric separation; otherwise retain Guitar.
+4. Vocal refinement: validate lead/backing separation.
+5. Drum refinement: validate kick, snare, toms, hi-hat, ride, and crash separation.
 6. Studio: dynamic track list, synchronized playback, mute/solo/volume, export, and manifest.
 7. Device QA: test on the target phone with short files first, then longer files and low-memory conditions.
 
 ## Research references
 - [Demucs Android native six-stem engine](https://github.com/jPaauwe/demucs-android)
-- [StemSplitter model and optional refinement research](https://github.com/hmcelik/stem-splitter)
+- [Stem Splitter: optional lead/backing vocal and drum-kit refinements](https://github.com/hmcelik/stem-splitter)
 - [Music Source Separation Training model collection](https://github.com/ZFTurbo/Music-Source-Separation-Training)
 
 The references above are research starting points, not automatic approval to bundle every model. Validate each model's license, weights, and Android runtime independently.
