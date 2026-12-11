@@ -187,19 +187,30 @@ class StemSplitService : Service() {
         separationJob?.cancel()
         separationJob = serviceScope.launch {
             try {
-                val stemmer = OnnxStemmer(applicationContext)
-                stemmer.separate(
-                    inputPath = inputPath,
-                    outputDir = outputDir,
-                    mode      = mode,
-                    listener  = object : OnnxStemmer.ProgressListener {
-                        override fun onProgress(message: String, progress: Float) {
-                            updateProgress(message, progress)   // keep static state in sync
+                if (mode == "12-instrument") {
+                    Mega53Stemmer(applicationContext).separate(
+                        inputFile = File(inputPath),
+                        outputDir = File(outputDir),
+                        listener = Mega53Stemmer.ProgressListener { message, progress ->
+                            updateProgress(message, progress)
                             updateNotification(message, (progress * 100).toInt())
                             broadcastProgress(message, progress)
                         }
-                    }
-                )
+                    )
+                } else {
+                    OnnxStemmer(applicationContext).separate(
+                        inputPath = inputPath,
+                        outputDir = outputDir,
+                        mode = mode,
+                        listener = object : OnnxStemmer.ProgressListener {
+                            override fun onProgress(message: String, progress: Float) {
+                                updateProgress(message, progress)
+                                updateNotification(message, (progress * 100).toInt())
+                                broadcastProgress(message, progress)
+                            }
+                        }
+                    )
+                }
 
                 // Export stems to target destination
                 if (customOutputUri != null) {
@@ -381,7 +392,10 @@ class StemSplitService : Service() {
         }
     }
 
-    private fun stemNamesList(mode: String) =
-        if (mode == "2-stem") listOf("instrumental.wav")
-        else listOf("drums.wav", "bass.wav", "other.wav")
+    private fun stemNamesList(mode: String): List<String> =
+        when (mode) {
+            "2-stem" -> listOf("instrumental.wav")
+            "12-instrument" -> Mega53ModelStore.DEFAULT_INSTRUMENTS.map { "$it.wav" }
+            else -> listOf("drums.wav", "bass.wav", "other.wav")
+        }
 }
