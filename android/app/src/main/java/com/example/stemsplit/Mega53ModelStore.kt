@@ -6,16 +6,14 @@ import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
 
 /**
- * On-demand model asset manager for the experimental MVSep Mega 53 ONNX model.
+ * Bundled model asset manager for the MVSep Mega 53 ONNX model.
  *
- * The model is deliberately not bundled in the APK (about 1.42 GB). This class
- * only downloads and verifies the asset; it does not claim that the Android
- * inference path has been validated yet.
+ * The build pipeline downloads the pinned model into the APK assets after
+ * verifying its SHA-256. On first 12-stem use, this class copies the bundled
+ * asset into private app storage so ONNX Runtime can open it by filesystem path.
  */
 object Mega53ModelStore {
     const val MODEL_ID = "mvsep-mega-53"
@@ -149,10 +147,11 @@ object Mega53ModelStore {
     }
 
     /**
-     * Downloads to a temporary sibling file, verifies exact size and SHA-256,
-     * then atomically renames it into the model cache. Call from Dispatchers.IO.
+     * Installs the APK-bundled model into private app storage, verifies exact
+     * size and SHA-256, then atomically renames it into the model cache.
+     * Call from Dispatchers.IO.
      */
-    fun download(
+    fun installBundledModel(
         context: Context,
         listener: ProgressListener
     ): File {
@@ -165,60 +164,43 @@ object Mega53ModelStore {
 
         val modelDir = destination.parentFile ?: error("Model cache directory unavailable.")
         check(hasEnoughStorage(context)) {
-            "Not enough free storage for Mega 53. Keep at least 1.9 GB available."
+            "Not enough free storage to install bundled Mega 53. Keep at least 1.9 GB available."
         }
 
-        val temporary = File(modelDir, "$MODEL_FILE_NAME.download")
+        val temporary = File(modelDir, "$MODEL_FILE_NAME.installing")
         temporary.delete()
-        var connection: HttpURLConnection? = null
-
         try {
-            connection = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = true
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                requestMethod = "GET"
-                setRequestProperty("User-Agent", "StemForge-Android")
-            }
-            val response = connection.responseCode
-            check(response == HttpURLConnection.HTTP_OK) {
-                "Mega 53 download failed (HTTP $response)."
-            }
-
-            val reportedLength = connection.contentLengthLong
-            check(reportedLength <= 0L || reportedLength == MODEL_BYTES) {
-                "Mega 53 download size did not match the published model."
-            }
-
             val digest = MessageDigest.getInstance("SHA-256")
-            var downloaded = 0L
-            BufferedInputStream(connection.inputStream).use { input ->
-                BufferedOutputStream(FileOutputStream(temporary)).use { output ->
-                    val buffer = ByteArray(1024 * 1024)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        downloaded += count
-                        check(downloaded <= MODEL_BYTES) {
-                            "Mega 53 download exceeded its published size."
+            var copied = 0L
+            context.assets.open(MODEL_FILE_NAME, android.content.res.AssetManager.ACCESS_STREAMING).use { input ->
+                FileOutputStream(temporary).use { rawOutput ->
+                    BufferedOutputStream(rawOutput).use { output ->
+                        val buffer = ByteArray(1024 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            copied += count
+                            check(copied <= MODEL_BYTES) {
+                                "Bundled Mega 53 asset exceeded its published size."
+                            }
+                            digest.update(buffer, 0, count)
+                            output.write(buffer, 0, count)
+                            listener.onProgress(copied, MODEL_BYTES)
                         }
-                        digest.update(buffer, 0, count)
-                        output.write(buffer, 0, count)
-                        listener.onProgress(downloaded, MODEL_BYTES)
+                        output.flush()
                     }
-                    output.flush()
+                    rawOutput.fd.sync()
                 }
             }
 
-            check(downloaded == MODEL_BYTES) {
-                "Mega 53 download was incomplete ($downloaded of $MODEL_BYTES bytes)."
+            check(copied == MODEL_BYTES) {
+                "Bundled Mega 53 asset was incomplete ($copied of $MODEL_BYTES bytes)."
             }
             val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
             check(actualHash == MODEL_SHA256) {
-                "Mega 53 SHA-256 verification failed; the incomplete file was rejected."
+                "Bundled Mega 53 SHA-256 verification failed; the asset was rejected."
             }
 
-            FileOutputStream(temporary, true).use { it.fd.sync() }
             check(temporary.renameTo(destination)) {
                 "Could not move the verified Mega 53 model into its cache location."
             }
@@ -226,8 +208,6 @@ object Mega53ModelStore {
         } catch (error: Exception) {
             temporary.delete()
             throw error
-        } finally {
-            connection?.disconnect()
         }
     }
 

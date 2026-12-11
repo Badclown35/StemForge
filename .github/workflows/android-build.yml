@@ -38,6 +38,14 @@ jobs:
         run: |
           sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
 
+      - name: Download and verify bundled Mega 53 model
+        run: |
+          mkdir -p android/app/src/main/assets
+          curl --fail --location --retry 5 --retry-all-errors --connect-timeout 30 \
+            "https://github.com/tucktuckg00se/intersect-stem-models/releases/download/v0.2.0/mvsep_mega_53.onnx" \
+            --output android/app/src/main/assets/mvsep_mega_53.onnx
+          echo "d3b1c838303a44cffdb7358c536ec99ebf8ded1f1c34075144c413839b40101a  android/app/src/main/assets/mvsep_mega_53.onnx" | sha256sum --check --status
+
       - name: Assemble debug APK
         working-directory: android
         run: bash ./gradlew --no-daemon :app:assembleDebug

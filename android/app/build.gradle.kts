@@ -50,6 +50,12 @@ android {
         excludes += "/META-INF/{AL2.0,LGPL2.1}"
       }
     }
+
+    // Keep the 1.4 GB ONNX asset uncompressed so it can be streamed efficiently
+    // from AssetManager during the one-time copy into private app storage.
+    androidResources {
+      noCompress += "onnx"
+    }
 }
 
 kotlin { jvmToolchain(17) }

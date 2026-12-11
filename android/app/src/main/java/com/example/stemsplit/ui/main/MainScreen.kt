@@ -916,16 +916,16 @@ fun MainScreen(
                                 progressValue = 0f
                                 try {
                                     withContext(Dispatchers.IO) {
-                                        Mega53ModelStore.download(context) { downloaded, total ->
-                                            val fraction = if (total > 0L) downloaded.toFloat() / total else 0f
+                                        Mega53ModelStore.installBundledModel(context) { copied, total ->
+                                            val fraction = if (total > 0L) copied.toFloat() / total else 0f
                                             progressValue = fraction * 0.18f
-                                            progressMessage = "Downloading Mega 53 model… ${(fraction * 100).toInt()}%"
+                                            progressMessage = "Preparing bundled Mega 53… ${(fraction * 100).toInt()}%"
                                         }
                                     }
                                 } catch (e: Exception) {
-                                    Log.e("MainScreen", "Mega 53 model download failed", e)
+                                    Log.e("MainScreen", "Bundled Mega 53 model installation failed", e)
                                     isProcessing = false
-                                    errorMessage = e.localizedMessage ?: "Could not download the Mega 53 model."
+                                    errorMessage = e.localizedMessage ?: "Could not install the bundled Mega 53 model."
                                     return@launch
                                 }
                             }
