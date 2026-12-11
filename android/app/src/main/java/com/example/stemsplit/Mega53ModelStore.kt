@@ -2,7 +2,6 @@ package com.example.stemsplit
 
 import android.content.Context
 import android.os.StatFs
-import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -188,8 +187,8 @@ object Mega53ModelStore {
                             listener.onProgress(copied, MODEL_BYTES)
                         }
                         output.flush()
+                        rawOutput.fd.sync()
                     }
-                    rawOutput.fd.sync()
                 }
             }
 
