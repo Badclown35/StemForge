@@ -1,0 +1,3 @@
+[submodule "android/third_party/demucs-android"]
+	path = android/third_party/demucs-android
+	url = https://github.com/jPaauwe/demucs-android
