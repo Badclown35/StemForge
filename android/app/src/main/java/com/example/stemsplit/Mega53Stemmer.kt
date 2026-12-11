@@ -151,7 +151,7 @@ class Mega53Stemmer(private val context: Context) {
                 }
 
                 result.use { outputs ->
-                    require(outputs.isNotEmpty() && outputs[0] is OnnxTensor) {
+                    require(outputs.size() > 0 && outputs[0] is OnnxTensor) {
                         "Mega 53 returned no output tensor."
                     }
                     val tensor = outputs[0] as OnnxTensor
