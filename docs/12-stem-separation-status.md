@@ -26,9 +26,11 @@ The active legacy ONNX app flow has also been changed to instrumental-only: it n
 - Vocal output: private and never selected or exported.
 - This is the only instrument-separation path currently integrated in the Android app.
 
-### High-quality mode — MVSep Mega 53 candidate, not integrated yet
+### High-quality mode — MVSep Mega 53 ONNX asset, Android inference not integrated yet
 
-The author of the Mega 53 checkpoint explicitly confirmed that the model weights are MIT-licensed and may be redistributed, used commercially, and converted (including to ONNX). The author also states that they cannot guarantee rights to all training audio; any use remains subject to that stated limitation and the MIT "AS IS" terms.
+A verified ONNX export now exists in the `tucktuckg00se/intersect-stem-models` v0.2.0 release. It was exported from ZFTurbo's Mega 53 checkpoint. Its published interface is input `audio [1, 2, 131072]`, output `stems [1, 53, 2, 131072]`, at 44.1 kHz. The release publishes the exact SHA-256 and byte size; it reports max absolute error 2.2e-6 against PyTorch. The weights are MIT per ZFTurbo's issue #245 statement, with the author's caveat that they do not hold copyright to all training audio.
+
+StemForge now has an on-demand model store with exact byte-count and SHA-256 verification plus a 53-label output catalog and a default 12-instrument selection. This is model-download/catalog groundwork only: no Mega 53 inference call is wired into the service or UI yet.
 
 The model exposes 53 source labels, including kick, snare, toms, hi-hat, bass, acoustic/electric guitar, piano, keys, synth, strings, brass, woodwinds and vocal categories. A possible 12-instrument selection is:
 
@@ -49,7 +51,7 @@ This is a selectable target set, not a promise that every input contains every i
 
 Important model behavior and device limits:
 
-- The model is about 1.4 GB on disk.
+- The ONNX export is 1,415,950,413 bytes (about 1.42 GB) on disk. Its published SHA-256 is `d3b1c838303a44cffdb7358c536ec99ebf8ded1f1c34075144c413839b40101a`.
 - One desktop-oriented benchmark reports about 9 GB of free RAM needed and roughly 15 minutes of CPU processing for a three-minute song on a 12-core desktop CPU. Those figures are not Android guarantees.
 - Upstream release notes recommend at least 16 GB of VRAM for GPU use. Phone system RAM and virtual RAM are not equivalent to dedicated GPU VRAM.
 - Mega 53 outputs can overlap and do not sum back to the original mix. Do not use these stems as a reconstruction-perfect multitrack set.
