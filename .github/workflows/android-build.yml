@@ -12,8 +12,6 @@ on:
 
 jobs:
   assemble-debug:
-    # Ubuntu 24.04 avoids the cmdline-tools/sdkmanager regression observed
-    # on the Ubuntu 26.04 hosted image before Gradle was even invoked.
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository and native submodules
@@ -27,8 +25,14 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # setup-android@v3 defaults to installing the obsolete "tools"
+      # package, which sdkmanager no longer publishes. Only request the
+      # supported platform-tools package here; install the pinned SDK
+      # platform, build-tools, NDK and CMake explicitly below.
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
 
       - name: Install native build tools and Android platform
         run: |
