@@ -1,5 +1,6 @@
 package com.example.stemsplit
 
+import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -8,7 +9,6 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import kotlin.math.max
 
 /**
  * File-to-file adapter for the native Demucs instrument engine.
@@ -53,10 +53,10 @@ class NativeInstrumentStemmer {
 
             listener.onProgress("Preparing 44.1 kHz stereo audio…", 0.20f)
             NativeEngine.prepareInput(
-                rawPcmFloat32 = rawPcm,
+                raw = rawPcm.absolutePath,
                 sampleRate = pcmFormat.sampleRate,
                 channels = pcmFormat.channels,
-                preparedFile = prepared,
+                out = prepared.absolutePath,
                 listener = NativeEngine.ProgressListener { fraction, stage ->
                     listener.onProgress(stage, 0.20f + fraction.coerceIn(0f, 1f) * 0.20f)
                     true
@@ -69,7 +69,7 @@ class NativeInstrumentStemmer {
                 outputDir = outputDir,
                 threads = 1,
                 computeThreads = 0,
-                gpu = true,
+                gpu = false,
                 listener = NativeEngine.ProgressListener { fraction, stage ->
                     listener.onProgress(stage, 0.40f + fraction.coerceIn(0f, 1f) * 0.58f)
                     true
@@ -111,7 +111,7 @@ class NativeInstrumentStemmer {
                 ?: throw IOException("Audio codec MIME type is missing.")
             val sourceRate = selectedFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             val sourceChannels = selectedFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-            selectedFormat.setInteger(MediaFormat.KEY_PCM_ENCODING, android.media.AudioFormat.ENCODING_PCM_16BIT)
+            selectedFormat.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
 
             codec = MediaCodec.createDecoderByType(mime)
             codec.configure(selectedFormat, null, null, 0)
@@ -157,9 +157,9 @@ class NativeInstrumentStemmer {
                             val encoding = if (outputFormat.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
                                 outputFormat.getInteger(MediaFormat.KEY_PCM_ENCODING)
                             } else {
-                                android.media.AudioFormat.ENCODING_PCM_16BIT
+                                AudioFormat.ENCODING_PCM_16BIT
                             }
-                            if (encoding != android.media.AudioFormat.ENCODING_PCM_16BIT) {
+                            if (encoding != AudioFormat.ENCODING_PCM_16BIT) {
                                 throw IOException("Decoder did not provide 16-bit PCM output.")
                             }
                         }
@@ -169,8 +169,9 @@ class NativeInstrumentStemmer {
                                     ?: throw IOException("Decoder output buffer unavailable.")
                                 outputBuffer.position(info.offset)
                                 outputBuffer.limit(info.offset + info.size)
-                                outputBuffer.order(ByteOrder.LITTLE_ENDIAN)
-                                val shorts = outputBuffer.slice().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                                val shorts = outputBuffer.slice()
+                                    .order(ByteOrder.LITTLE_ENDIAN)
+                                    .asShortBuffer()
                                 while (shorts.hasRemaining()) {
                                     if (floatBuffer.remaining() < 4) {
                                         stream.write(bytes, 0, floatBuffer.position())
