@@ -80,7 +80,7 @@ Mega 53 already has kick, snare, toms and hi-hat labels, but not dedicated ride 
 
 ## Build verification
 
-The Android build reached SDK setup on Ubuntu 24.04 but failed because android-actions/setup-android@v3 attempted to install the retired sdkmanager package named `tools`. The workflow now overrides that action's package list to install only `platform-tools`, then explicitly installs API 36, build-tools 36.0.0, NDK 27.2.12479018 and CMake 3.22.1. This correction and the latest Kotlin changes still need a successful CI run before the build can be called verified.
+The Android build now passes SDK setup and native-tool installation. The next CI failure was that the checked-in Gradle wrapper lacks its executable bit; the workflow now invokes it through `bash` instead. A run of this latest workflow and source revision is still required before the build can be called verified.
 
 ## Completion criteria
 
