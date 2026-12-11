@@ -3,7 +3,7 @@
 ## Current Android engine
 
 The native HTDemucs 6-source engine is integrated behind `NativeEngine`.
-StemForge requests and writes only these five sources:
+StemForge requests and writes only these five instrument sources:
 
 - drums
 - bass
@@ -11,53 +11,80 @@ StemForge requests and writes only these five sources:
 - guitar
 - piano
 
-The model has an internal vocal output slot because that is part of the published six-source model contract. The slot is private in the app API and is never selected or exported.
+The model has an internal vocal output slot because it is part of the published six-source model contract. The slot is private in the app API and is never selected or exported.
 
-The audio adapter decodes input to interleaved float32 PCM, delegates resampling/preparation to the native engine, and requests one inference segment at a time. The Android adapter was corrected to call the actual JNI facade signatures.
+The audio adapter decodes input to interleaved float32 PCM, delegates resampling/preparation to the native engine, and requests one inference segment at a time. The Android adapter calls the JNI facade signatures.
 
-## Intended 12-track layout
+## Model modes
 
-| # | Track | Required source |
-|---:|---|---|
-| 1 | Kick | Drum refinement |
-| 2 | Snare | Drum refinement |
-| 3 | Toms | Drum refinement |
-| 4 | Hi-hat | Drum refinement |
-| 5 | Ride | Drum refinement |
-| 6 | Crash | Drum refinement |
-| 7 | Bass | HTDemucs 6s |
-| 8 | Guitar | HTDemucs 6s |
-| 9 | Piano / keys | HTDemucs 6s |
-| 10 | Specialist instrument A | Dedicated instrument model |
-| 11 | Specialist instrument B | Dedicated instrument model |
-| 12 | Other / residual | HTDemucs 6s residual |
+### Lightweight mode — current baseline
 
-The six drum outputs replace the single drums output; they must not be added alongside it. The two specialist tracks still need real model outputs, not duplicated or filtered copies of another stem.
+- Engine: native HTDemucs 6-source model.
+- App-visible outputs: drums, bass, other, guitar, piano.
+- Vocal output: private and never selected or exported.
+- This is the only instrument-separation path currently integrated in the Android app.
 
-## Drum refinement candidate and blocker
+### High-quality mode — MVSep Mega 53 candidate, not integrated yet
 
-The MDX23C DrumSep checkpoint by aufr33/jarredou produces kick, snare, toms, hi-hat, ride and crash. The inference architecture source is MIT-licensed, but the checkpoint's own license is not established by its authors. The mirror maintainer explicitly says to treat the weights as non-commercial-safe pending author confirmation.
+The author of the Mega 53 checkpoint explicitly confirmed that the model weights are MIT-licensed and may be redistributed, used commercially, and converted (including to ONNX). The author also states that they cannot guarantee rights to all training audio; any use remains subject to that stated limitation and the MIT "AS IS" terms.
 
-The reference implementation is PyTorch. StemForge does not yet have a tested Android-compatible ONNX export or a native C++ port for this model. The checkpoint is not a drop-in model for the existing Demucs JNI engine.
+The model exposes 53 source labels, including kick, snare, toms, hi-hat, bass, acoustic/electric guitar, piano, keys, synth, strings, brass, woodwinds and vocal categories. A possible 12-instrument selection is:
 
-Do not automatically download, redistribute, or bundle this checkpoint until its usage terms are clarified and an Android inference implementation is validated.
+1. kick
+2. snare
+3. toms
+4. hi-hat
+5. bass
+6. acoustic-guitar
+7. electric-guitar
+8. piano
+9. keys
+10. synth
+11. violin
+12. saxophone
 
-## Additional instrument candidates
+This is a selectable target set, not a promise that every input contains every instrument. Missing or undetected sources must remain absent; StemForge must not fabricate silent or duplicated stems to force a count of twelve. All vocal-labelled outputs must be excluded from the app API, UI and exports.
 
-A 53-instrument separation model is documented as requiring roughly 1.4 GB of model storage and about 9 GB of free RAM on desktop-class systems. Its outputs overlap and do not reconstruct the original mix. That is not an appropriate default path for a phone app.
+Important model behavior and device limits:
 
-The existing HTDemucs 6-source model already provides guitar and piano. Two additional dedicated instrument outputs have not yet been selected with verified Android inference support and suitable model terms.
+- The model is about 1.4 GB on disk.
+- One desktop-oriented benchmark reports about 9 GB of free RAM needed and roughly 15 minutes of CPU processing for a three-minute song on a 12-core desktop CPU. Those figures are not Android guarantees.
+- Upstream release notes recommend at least 16 GB of VRAM for GPU use. Phone system RAM and virtual RAM are not equivalent to dedicated GPU VRAM.
+- Mega 53 outputs can overlap and do not sum back to the original mix. Do not use these stems as a reconstruction-perfect multitrack set.
+- The user's stated 12 GB physical RAM and 12 GB virtual RAM make an experiment worth investigating, but do not establish that the model can run on the phone. Available memory at inference time, GPU/runtime support, thermal behavior and processing time must be measured.
+
+## Android integration blocker
+
+The public BS-RoFormer inference implementation is Python/PyTorch. The repository documents checkpoint download, verification and inference, but does not provide a tested Android runtime package or a verified Android-ready ONNX export for Mega 53. StemForge's existing ONNX Runtime dependency alone cannot execute a PyTorch checkpoint.
+
+Before enabling High-quality mode, the project needs:
+
+1. A reproducible export or native inference port for this exact Mega 53 checkpoint and architecture.
+2. Numerical parity tests against the upstream PyTorch implementation on a short public audio fixture.
+3. A model manifest with pinned checkpoint URL, SHA-256, author credit and MIT notice.
+4. An Android arm64 smoke test that records peak resident memory, available memory, runtime, temperature/thermal throttling and output alignment.
+5. A safe preflight that refuses the high-memory path when the device has insufficient currently available memory.
+6. A verified rule that filters every vocal-labelled output before the app can list or export stems.
+
+Do not bundle the checkpoint or mark this mode available until those checks pass. Do not silently fall back to fake stems.
+
+## Drum refinement candidate
+
+The MDX23C DrumSep checkpoint by aufr33/jarredou is a separate candidate for six drum components (kick, snare, toms, hi-hat, ride and crash). Its reference implementation is PyTorch and StemForge does not yet have a tested Android-compatible export or native port. The checkpoint's own usage terms remain unconfirmed in the sources reviewed, so do not automatically download, redistribute or bundle it.
+
+Mega 53 already has kick, snare, toms and hi-hat labels, but not dedicated ride and crash labels in its published 53-label list. Do not claim it replaces the six-part DrumSep model.
 
 ## Build verification
 
-The first GitHub Actions attempt failed while setting up the Android SDK on an Ubuntu 26.04 runner, before Gradle compilation began. The workflow now uses Ubuntu 24.04 and explicitly installs API 36, NDK 27.2.12479018 and CMake 3.22.1. The updated workflow still needs a successful run before the native build can be called verified.
+The first GitHub Actions attempt failed during Android SDK setup on an Ubuntu 26.04 runner, before Gradle compilation began. The workflow now uses Ubuntu 24.04 and explicitly installs API 36, NDK 27.2.12479018 and CMake 3.22.1. The updated workflow still needs a successful run before the native build can be called verified.
 
 ## Completion criteria
 
 The 12-stem milestone is complete only when:
 
-1. All twelve outputs are produced by compatible trained model heads.
-2. The vocal output is never selected or exported.
+1. Twelve real, detected instrument outputs can be selected where the input supports them.
+2. No vocal-labelled output is selected, displayed or exported.
 3. The outputs have correct duration, sample rate and alignment.
 4. A real audio fixture passes separation and export tests.
 5. The Android debug build succeeds in CI and on an arm64 Android device.
+6. High-quality mode passes device memory, stability and thermal tests before it is enabled.
