@@ -252,6 +252,8 @@ class OnnxStemmer(private val context: Context) {
 
     class DecodedAudio(val channels: Int, val samples: Array<FloatArray>, val length: Int)
 
+    internal fun decodeForMega53(path: String): DecodedAudio = decodeAudioFile(path)
+
     private fun decodeAudioFile(path: String): DecodedAudio {
         val extractor = MediaExtractor()
         try {
