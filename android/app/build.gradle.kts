@@ -92,6 +92,6 @@ dependencies {
   implementation(libs.androidx.lifecycle.viewmodel.navigation3)
 
   // ONNX Runtime Mobile remains for the legacy engine during migration.
-  implementation("com.microsoft.onnxruntime:onnxruntime-android:1.17.1")
+  implementation("com.microsoft.onnxruntime:onnxruntime-android:1.24.3")
   implementation("androidx.documentfile:documentfile:1.0.1")
 }
