@@ -95,32 +95,27 @@ fun MainScreen(
     var completedStemsDir by remember { mutableStateOf<String?>(null) }
     
     // Audio Preview Player states
-    var playerVocals by remember { mutableStateOf<MediaPlayer?>(null) }
     var playerInst by remember { mutableStateOf<MediaPlayer?>(null) }
     var playerDrums by remember { mutableStateOf<MediaPlayer?>(null) }
     var playerBass by remember { mutableStateOf<MediaPlayer?>(null) }
     var playerOther by remember { mutableStateOf<MediaPlayer?>(null) }
     
-    var isVocalsPlaying by remember { mutableStateOf(false) }
     var isInstPlaying by remember { mutableStateOf(false) }
     var isDrumsPlaying by remember { mutableStateOf(false) }
     var isBassPlaying by remember { mutableStateOf(false) }
     var isOtherPlaying by remember { mutableStateOf(false) }
     
-    var progressVocals by remember { mutableStateOf(0f) }
     var progressInst by remember { mutableStateOf(0f) }
     var progressDrums by remember { mutableStateOf(0f) }
     var progressBass by remember { mutableStateOf(0f) }
     var progressOther by remember { mutableStateOf(0f) }
 
     fun stopAllPlayers() {
-        playerVocals?.pause()
         playerInst?.pause()
         playerDrums?.pause()
         playerBass?.pause()
         playerOther?.pause()
         
-        isVocalsPlaying = false
         isInstPlaying = false
         isDrumsPlaying = false
         isBassPlaying = false
@@ -129,19 +124,16 @@ fun MainScreen(
 
     fun releaseAllPlayers() {
         stopAllPlayers()
-        playerVocals?.release()
         playerInst?.release()
         playerDrums?.release()
         playerBass?.release()
         playerOther?.release()
         
-        playerVocals = null
         playerInst = null
         playerDrums = null
         playerBass = null
         playerOther = null
         
-        progressVocals = 0f
         progressInst = 0f
         progressDrums = 0f
         progressBass = 0f
@@ -260,8 +252,7 @@ fun MainScreen(
     // Release players on disposal
     DisposableEffect(Unit) {
         onDispose {
-            playerVocals?.release()
-            playerInst?.release()
+                playerInst?.release()
             playerDrums?.release()
             playerBass?.release()
             playerOther?.release()
@@ -269,12 +260,8 @@ fun MainScreen(
     }
 
     // Progress updater loop
-    LaunchedEffect(isVocalsPlaying, isInstPlaying, isDrumsPlaying, isBassPlaying, isOtherPlaying) {
-        while (isVocalsPlaying || isInstPlaying || isDrumsPlaying || isBassPlaying || isOtherPlaying) {
-            if (isVocalsPlaying && playerVocals != null) {
-                val dur = playerVocals!!.duration
-                if (dur > 0) progressVocals = playerVocals!!.currentPosition.toFloat() / dur
-            }
+    LaunchedEffect(isInstPlaying, isDrumsPlaying, isBassPlaying, isOtherPlaying) {
+        while (isInstPlaying || isDrumsPlaying || isBassPlaying || isOtherPlaying) {
             if (isInstPlaying && playerInst != null) {
                 val dur = playerInst!!.duration
                 if (dur > 0) progressInst = playerInst!!.currentPosition.toFloat() / dur
@@ -451,7 +438,7 @@ fun MainScreen(
                             shape = RoundedCornerShape(10.dp),
                             enabled = !isProcessing
                         ) {
-                            Text("2-Stem (Voc/Inst)", color = if (selectedMode == "2-stem") Color.White else TextPrimaryColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("Instrumental Only", color = if (selectedMode == "2-stem") Color.White else TextPrimaryColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                         
                         Button(
@@ -466,7 +453,7 @@ fun MainScreen(
                             shape = RoundedCornerShape(10.dp),
                             enabled = !isProcessing
                         ) {
-                            Text("4-Stem (All)", color = if (selectedMode == "4-stem") Color.White else TextPrimaryColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("3 Instrument Stems", color = if (selectedMode == "4-stem") Color.White else TextPrimaryColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -602,42 +589,7 @@ fun MainScreen(
                         )
                         
                         if (executionMode == "2-stem") {
-                            // 2-stem: Vocals + Instrumental
-                            PreviewPlayerCard(
-                                title = "Vocals Stem",
-                                isPlaying = isVocalsPlaying,
-                                progress = progressVocals,
-                                onPlayPauseToggle = {
-                                    val file = File(context.cacheDir, "stems/vocals.wav")
-                                    if (file.exists()) {
-                                        if (isVocalsPlaying) {
-                                            playerVocals?.pause()
-                                            isVocalsPlaying = false
-                                        } else {
-                                            stopAllPlayers()
-                                            if (playerVocals == null) {
-                                                playerVocals = MediaPlayer().apply {
-                                                    setDataSource(file.absolutePath)
-                                                    prepare()
-                                                    setOnCompletionListener {
-                                                        isVocalsPlaying = false
-                                                        progressVocals = 0f
-                                                    }
-                                                }
-                                            }
-                                            playerVocals?.start()
-                                            isVocalsPlaying = true
-                                        }
-                                    }
-                                },
-                                onShareClick = {
-                                    val file = File(context.cacheDir, "stems/vocals.wav")
-                                    if (file.exists()) shareAudioFile(context, file)
-                                }
-                            )
-                            
-                            Spacer(modifier = Modifier.height(12.dp))
-                            
+                            // Instrumental-only mix; vocal output is deliberately discarded.
                             PreviewPlayerCard(
                                 title = "Instrumental Stem",
                                 isPlaying = isInstPlaying,
@@ -669,44 +621,8 @@ fun MainScreen(
                                     val file = File(context.cacheDir, "stems/instrumental.wav")
                                     if (file.exists()) shareAudioFile(context, file)
                                 }
-                            )
                         } else {
-                            // 4-stem: Vocals + Drums + Bass + Other
-                            PreviewPlayerCard(
-                                title = "Vocals Stem",
-                                isPlaying = isVocalsPlaying,
-                                progress = progressVocals,
-                                onPlayPauseToggle = {
-                                    val file = File(context.cacheDir, "stems/vocals.wav")
-                                    if (file.exists()) {
-                                        if (isVocalsPlaying) {
-                                            playerVocals?.pause()
-                                            isVocalsPlaying = false
-                                        } else {
-                                            stopAllPlayers()
-                                            if (playerVocals == null) {
-                                                playerVocals = MediaPlayer().apply {
-                                                    setDataSource(file.absolutePath)
-                                                    prepare()
-                                                    setOnCompletionListener {
-                                                        isVocalsPlaying = false
-                                                        progressVocals = 0f
-                                                    }
-                                                }
-                                            }
-                                            playerVocals?.start()
-                                            isVocalsPlaying = true
-                                        }
-                                    }
-                                },
-                                onShareClick = {
-                                    val file = File(context.cacheDir, "stems/vocals.wav")
-                                    if (file.exists()) shareAudioFile(context, file)
-                                }
-                            )
-                            
-                            Spacer(modifier = Modifier.height(12.dp))
-                            
+                            // Instrument-only stems; the model's vocal output is never surfaced.
                             PreviewPlayerCard(
                                 title = "Drums Stem",
                                 isPlaying = isDrumsPlaying,
@@ -1153,9 +1069,9 @@ private fun shareAudioFile(context: Context, file: File) {
 
 private fun copyStemsToDownloads(context: Context, stemsFolder: File, mode: String) {
     val outputs = if (mode == "2-stem") {
-        listOf("vocals.wav", "instrumental.wav")
+        listOf("instrumental.wav")
     } else {
-        listOf("vocals.wav", "drums.wav", "bass.wav", "other.wav")
+        listOf("drums.wav", "bass.wav", "other.wav")
     }
     
     for (name in outputs) {
@@ -1196,9 +1112,9 @@ private fun copyStemsToDownloads(context: Context, stemsFolder: File, mode: Stri
 private fun copyStemsToCustomFolder(context: Context, stemsFolder: File, treeUri: Uri, mode: String) {
     val pickedDir = DocumentFile.fromTreeUri(context, treeUri) ?: return
     val outputs = if (mode == "2-stem") {
-        listOf("vocals.wav", "instrumental.wav")
+        listOf("instrumental.wav")
     } else {
-        listOf("vocals.wav", "drums.wav", "bass.wav", "other.wav")
+        listOf("drums.wav", "bass.wav", "other.wav")
     }
     
     for (name in outputs) {

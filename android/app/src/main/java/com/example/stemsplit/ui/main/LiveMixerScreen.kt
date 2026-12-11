@@ -86,18 +86,12 @@ fun LiveMixerScreen(
     val tracks = remember(mode, stemsCacheDir) {
         if (mode == "2-stem") {
             listOfNotNull(
-                stemFile(stemsCacheDir, "vocals.wav")?.let {
-                    MixerTrack("Vocals", "🎤", it, VisionPink)
-                },
                 stemFile(stemsCacheDir, "instrumental.wav")?.let {
                     MixerTrack("Instrumental", "🎸", it, VisionCyan)
                 },
             )
         } else {
             listOfNotNull(
-                stemFile(stemsCacheDir, "vocals.wav")?.let {
-                    MixerTrack("Vocals", "🎤", it, VisionPink)
-                },
                 stemFile(stemsCacheDir, "drums.wav")?.let {
                     MixerTrack("Drums", "🥁", it, VisionCyan)
                 },

@@ -37,7 +37,6 @@ class OnnxStemmer(private val context: Context) {
         val drums: Array<FloatArray>? = null,
         val bass: Array<FloatArray>? = null,
         val other: Array<FloatArray>? = null,
-        val vocals: Array<FloatArray>? = null,
         val instrumental: Array<FloatArray>? = null
     )
 
@@ -77,23 +76,17 @@ class OnnxStemmer(private val context: Context) {
             }
             
             if (mode == "2-stem") {
-                // Vocals
-                val vocalsFile = File(outputFolder, "vocals.wav")
-                saveWavFile(vocalsFile, stems.vocals!!, totalLen, SAMPLE_RATE)
-                
-                // Instrumental = Sum of Drums + Bass + Other (summed during overlap-add to save heap memory)
+                // Instrumental = Sum of Drums + Bass + Other. Vocal output is ignored.
                 val instrumentalFile = File(outputFolder, "instrumental.wav")
                 saveWavFile(instrumentalFile, stems.instrumental!!, totalLen, SAMPLE_RATE)
             } else if (mode == "4-stem") {
                 val drumsFile = File(outputFolder, "drums.wav")
                 val bassFile = File(outputFolder, "bass.wav")
                 val otherFile = File(outputFolder, "other.wav")
-                val vocalsFile = File(outputFolder, "vocals.wav")
                 
                 saveWavFile(drumsFile, stems.drums!!, totalLen, SAMPLE_RATE)
                 saveWavFile(bassFile, stems.bass!!, totalLen, SAMPLE_RATE)
                 saveWavFile(otherFile, stems.other!!, totalLen, SAMPLE_RATE)
-                saveWavFile(vocalsFile, stems.vocals!!, totalLen, SAMPLE_RATE)
             }
             
             listener.onProgress("Separation completed successfully!", 1.0f)
@@ -147,7 +140,6 @@ class OnnxStemmer(private val context: Context) {
         val window = makeTransitionWindow(N_SAMPLES, 0.25f)
         
         // Accumulators optimized by separation mode to reduce peak memory usage
-        val outVocals = Array(N_CHANNELS) { FloatArray(totalLen) }
         val outInstrumental = if (mode == "2-stem") Array(N_CHANNELS) { FloatArray(totalLen) } else null
         
         val outDrums = if (mode == "4-stem") Array(N_CHANNELS) { FloatArray(totalLen) } else null
@@ -198,9 +190,6 @@ class OnnxStemmer(private val context: Context) {
                 for (s in 0 until wLimit) {
                     val w = window[s]
                     
-                    val idxVoc   = 3 * (2 * N_SAMPLES) + offChan + s
-                    outVocals[c][start + s] += flatOutput[idxVoc] * w
-                    
                     if (mode == "2-stem") {
                         val idxDrums = 0 * (2 * N_SAMPLES) + offChan + s
                         val idxBass  = 1 * (2 * N_SAMPLES) + offChan + s
@@ -232,7 +221,6 @@ class OnnxStemmer(private val context: Context) {
         for (s in 0 until totalLen) {
             val w = max(weight[s], 1e-8f)
             for (c in 0 until N_CHANNELS) {
-                outVocals[c][s] /= w
                 if (mode == "2-stem") {
                     outInstrumental!![c][s] /= w
                 } else {
@@ -247,7 +235,6 @@ class OnnxStemmer(private val context: Context) {
             drums = outDrums,
             bass = outBass,
             other = outOther,
-            vocals = outVocals,
             instrumental = outInstrumental
         )
     }

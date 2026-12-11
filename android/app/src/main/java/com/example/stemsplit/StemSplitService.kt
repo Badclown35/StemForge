@@ -382,6 +382,6 @@ class StemSplitService : Service() {
     }
 
     private fun stemNamesList(mode: String) =
-        if (mode == "2-stem") listOf("vocals.wav", "instrumental.wav")
-        else listOf("vocals.wav", "drums.wav", "bass.wav", "other.wav")
+        if (mode == "2-stem") listOf("instrumental.wav")
+        else listOf("drums.wav", "bass.wav", "other.wav")
 }
