@@ -7,7 +7,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(SDENGINE_JNI ON CACHE BOOL "Build the Demucs JNI bridge" FORCE)
 set(SDENGINE_JNI_CLASS "com/example/stemsplit/NativeEngine" CACHE STRING "JNI target class" FORCE)
 
-set(DEMUCs_ENGINE_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../../../third_party/demucs-android")
+# CMakeLists is in android/app/src/main/cpp; the engine submodule is android/third_party.
+set(DEMUCs_ENGINE_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../../third_party/demucs-android")
 if(NOT EXISTS "${DEMUCs_ENGINE_DIR}/CMakeLists.txt")
     message(FATAL_ERROR "Demucs engine submodule missing. Run: git submodule update --init --recursive")
 endif()
