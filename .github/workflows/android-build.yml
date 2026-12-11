@@ -46,6 +46,13 @@ jobs:
             --output android/app/src/main/assets/mvsep_mega_53.onnx
           echo "d3b1c838303a44cffdb7358c536ec99ebf8ded1f1c34075144c413839b40101a  android/app/src/main/assets/mvsep_mega_53.onnx" | sha256sum --check --status
 
+      - name: Download and verify bundled Demucs 6-source model
+        run: |
+          curl --fail --location --retry 5 --retry-all-errors --connect-timeout 30 \
+            "https://huggingface.co/adefossez/HTDemucs-6s/resolve/3c5ee475be622df764938de97e4281a7b07ffa58/5c90dfd2.safetensors" \
+            --output android/app/src/main/assets/5c90dfd2.safetensors
+          echo "d2a1745f0744721f6b8ca5bf469b67c651ea5ed1b52998cab033b2158609d411  android/app/src/main/assets/5c90dfd2.safetensors" | sha256sum --check --status
+
       - name: Assemble debug APK
         working-directory: android
         run: bash ./gradlew --no-daemon :app:assembleDebug

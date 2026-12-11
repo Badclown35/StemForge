@@ -198,16 +198,23 @@ class StemSplitService : Service() {
                         }
                     )
                 } else {
-                    OnnxStemmer(applicationContext).separate(
-                        inputPath = inputPath,
-                        outputDir = outputDir,
-                        mode = mode,
-                        listener = object : OnnxStemmer.ProgressListener {
-                            override fun onProgress(message: String, progress: Float) {
-                                updateProgress(message, progress)
-                                updateNotification(message, (progress * 100).toInt())
-                                broadcastProgress(message, progress)
-                            }
+                    val modelFile = DemucsModelStore.ensureAvailable(
+                        applicationContext,
+                        listener = DemucsModelStore.ProgressListener { message, progress ->
+                            updateProgress(message, progress * 0.12f)
+                            updateNotification(message, (progress * 12f).toInt())
+                            broadcastProgress(message, progress * 0.12f)
+                        }
+                    )
+                    NativeInstrumentStemmer().separate(
+                        inputFile = File(inputPath),
+                        weightsFile = modelFile,
+                        outputDir = File(outputDir),
+                        instrumentalOnly = mode == "2-stem",
+                        listener = NativeInstrumentStemmer.ProgressListener { message, progress ->
+                            updateProgress(message, progress)
+                            updateNotification(message, (progress * 100).toInt())
+                            broadcastProgress(message, progress)
                         }
                     )
                 }

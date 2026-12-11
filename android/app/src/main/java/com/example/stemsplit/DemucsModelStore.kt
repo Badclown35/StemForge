@@ -26,6 +26,35 @@ object DemucsModelStore {
             return modelFile
         }
 
+        val bundledPartial = File(modelDir, NativeEngine.MODEL_FILENAME + ".installing")
+        try {
+            context.assets.open(NativeEngine.MODEL_FILENAME).use { input ->
+                FileOutputStream(bundledPartial).buffered().use { output ->
+                    val buffer = ByteArray(1024 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                    }
+                    output.flush()
+                }
+            }
+            check(NativeEngine.validateModel(bundledPartial)) {
+                "Bundled Demucs weights failed SHA-256 validation."
+            }
+            if (modelFile.exists()) modelFile.delete()
+            check(bundledPartial.renameTo(modelFile)) {
+                "Could not install the bundled Demucs model."
+            }
+            listener?.onProgress("Bundled instrument model ready.", 1f)
+            return modelFile
+        } catch (_: java.io.FileNotFoundException) {
+            bundledPartial.delete()
+        } catch (error: Exception) {
+            bundledPartial.delete()
+            throw error
+        }
+
         val partial = File(modelDir, NativeEngine.MODEL_FILENAME + ".download")
         if (partial.exists()) partial.delete()
 
