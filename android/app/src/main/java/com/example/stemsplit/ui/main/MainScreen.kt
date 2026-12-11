@@ -46,6 +46,7 @@ import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
 import androidx.navigation3.runtime.NavKey
 import com.example.stemsplit.OnnxStemmer
+import com.example.stemsplit.Mega53ModelStore
 import com.example.stemsplit.StemSplitService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -110,16 +111,23 @@ fun MainScreen(
     var progressBass by remember { mutableStateOf(0f) }
     var progressOther by remember { mutableStateOf(0f) }
 
+    // Dynamic players for the twelve selected Mega 53 instrument outputs.
+    val megaPlayers = remember { mutableStateMapOf<String, MediaPlayer>() }
+    val megaPlaying = remember { mutableStateMapOf<String, Boolean>() }
+    val megaProgress = remember { mutableStateMapOf<String, Float>() }
+
     fun stopAllPlayers() {
         playerInst?.pause()
         playerDrums?.pause()
         playerBass?.pause()
         playerOther?.pause()
-        
+        megaPlayers.values.forEach { it.pause() }
+
         isInstPlaying = false
         isDrumsPlaying = false
         isBassPlaying = false
         isOtherPlaying = false
+        megaPlaying.keys.toList().forEach { megaPlaying[it] = false }
     }
 
     fun releaseAllPlayers() {
@@ -128,12 +136,16 @@ fun MainScreen(
         playerDrums?.release()
         playerBass?.release()
         playerOther?.release()
-        
+        megaPlayers.values.forEach { it.release() }
+
         playerInst = null
         playerDrums = null
         playerBass = null
         playerOther = null
-        
+        megaPlayers.clear()
+        megaPlaying.clear()
+        megaProgress.clear()
+
         progressInst = 0f
         progressDrums = 0f
         progressBass = 0f
@@ -256,12 +268,27 @@ fun MainScreen(
             playerDrums?.release()
             playerBass?.release()
             playerOther?.release()
+            megaPlayers.values.forEach { it.release() }
         }
     }
 
     // Progress updater loop
-    LaunchedEffect(isInstPlaying, isDrumsPlaying, isBassPlaying, isOtherPlaying) {
-        while (isInstPlaying || isDrumsPlaying || isBassPlaying || isOtherPlaying) {
+    LaunchedEffect(
+        isInstPlaying, isDrumsPlaying, isBassPlaying, isOtherPlaying,
+        megaPlaying.values.any { it }
+    ) {
+        while (
+            isInstPlaying || isDrumsPlaying || isBassPlaying || isOtherPlaying ||
+            megaPlaying.values.any { it }
+        ) {
+            megaPlayers.toMap().forEach { (stemName, player) ->
+                if (megaPlaying[stemName] == true) {
+                    val duration = player.duration
+                    if (duration > 0) {
+                        megaProgress[stemName] = player.currentPosition.toFloat() / duration
+                    }
+                }
+            }
             if (isInstPlaying && playerInst != null) {
                 val dur = playerInst!!.duration
                 if (dur > 0) progressInst = playerInst!!.currentPosition.toFloat() / dur
@@ -455,6 +482,21 @@ fun MainScreen(
                         ) {
                             Text("3 Instrument Stems", color = if (selectedMode == "4-stem") Color.White else TextPrimaryColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
+
+                        Button(
+                            onClick = { selectedMode = "12-instrument" },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (selectedMode == "12-instrument") AccentPurple else CardBackgroundColor.copy(alpha = 0.5f)
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 6.dp)
+                                .border(1.dp, if (selectedMode == "12-instrument") AccentCyan.copy(alpha = 0.3f) else Color.Transparent, RoundedCornerShape(10.dp)),
+                            shape = RoundedCornerShape(10.dp),
+                            enabled = !isProcessing
+                        ) {
+                            Text("12 Stems (HQ)", color = if (selectedMode == "12-instrument") Color.White else TextPrimaryColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -622,8 +664,47 @@ fun MainScreen(
                                     if (file.exists()) shareAudioFile(context, file)
                                 }
                             )
+                        } else if (executionMode == "12-instrument") {
+                            // Twelve instrument-specific outputs from the experimental Mega 53 model.
+                            Mega53ModelStore.DEFAULT_INSTRUMENTS.forEach { stemName ->
+                                val stemFile = File(context.cacheDir, "stems/$stemName.wav")
+                                val stemLabel = stemName.replace('-', ' ').replaceFirstChar { it.uppercase() }
+                                PreviewPlayerCard(
+                                    title = "$stemLabel Stem",
+                                    isPlaying = megaPlaying[stemName] == true,
+                                    progress = megaProgress[stemName] ?: 0f,
+                                    onPlayPauseToggle = {
+                                        if (stemFile.exists()) {
+                                            if (megaPlaying[stemName] == true) {
+                                                megaPlayers[stemName]?.pause()
+                                                megaPlaying[stemName] = false
+                                            } else {
+                                                stopAllPlayers()
+                                                var player = megaPlayers[stemName]
+                                                if (player == null) {
+                                                    player = MediaPlayer().apply {
+                                                        setDataSource(stemFile.absolutePath)
+                                                        prepare()
+                                                        setOnCompletionListener {
+                                                            megaPlaying[stemName] = false
+                                                            megaProgress[stemName] = 0f
+                                                        }
+                                                    }
+                                                    megaPlayers[stemName] = player
+                                                }
+                                                player.start()
+                                                megaPlaying[stemName] = true
+                                            }
+                                        }
+                                    },
+                                    onShareClick = {
+                                        if (stemFile.exists()) shareAudioFile(context, stemFile)
+                                    }
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                            }
                         } else {
-                            // Instrument-only stems; the model's vocal output is never surfaced.
+                            // Three instrument stems; the model's vocal output is never surfaced.
                             PreviewPlayerCard(
                                 title = "Drums Stem",
                                 isPlaying = isDrumsPlaying,
@@ -830,6 +911,26 @@ fun MainScreen(
                             progressMessage = "Reading source file..."
                             executionMode = selectedMode
 
+                            if (selectedMode == "12-instrument") {
+                                progressMessage = "Checking Mega 53 model…"
+                                progressValue = 0f
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        Mega53ModelStore.download(context) { downloaded, total ->
+                                            val fraction = if (total > 0L) downloaded.toFloat() / total else 0f
+                                            progressValue = fraction * 0.18f
+                                            progressMessage = "Downloading Mega 53 model… ${(fraction * 100).toInt()}%"
+                                        }
+                                    }
+                                } catch (e: Exception) {
+                                    Log.e("MainScreen", "Mega 53 model download failed", e)
+                                    isProcessing = false
+                                    errorMessage = e.localizedMessage ?: "Could not download the Mega 53 model."
+                                    return@launch
+                                }
+                            }
+
+                            progressMessage = "Reading source file…"
                             val tempFile = try {
                                 withContext(Dispatchers.IO) {
                                     copyUriToTempFile(context, selectedUri!!)
@@ -1069,10 +1170,10 @@ private fun shareAudioFile(context: Context, file: File) {
 }
 
 private fun copyStemsToDownloads(context: Context, stemsFolder: File, mode: String) {
-    val outputs = if (mode == "2-stem") {
-        listOf("instrumental.wav")
-    } else {
-        listOf("drums.wav", "bass.wav", "other.wav")
+    val outputs = when (mode) {
+        "2-stem" -> listOf("instrumental.wav")
+        "12-instrument" -> Mega53ModelStore.DEFAULT_INSTRUMENTS.map { "$it.wav" }
+        else -> listOf("drums.wav", "bass.wav", "other.wav")
     }
     
     for (name in outputs) {
@@ -1112,10 +1213,10 @@ private fun copyStemsToDownloads(context: Context, stemsFolder: File, mode: Stri
 
 private fun copyStemsToCustomFolder(context: Context, stemsFolder: File, treeUri: Uri, mode: String) {
     val pickedDir = DocumentFile.fromTreeUri(context, treeUri) ?: return
-    val outputs = if (mode == "2-stem") {
-        listOf("instrumental.wav")
-    } else {
-        listOf("drums.wav", "bass.wav", "other.wav")
+    val outputs = when (mode) {
+        "2-stem" -> listOf("instrumental.wav")
+        "12-instrument" -> Mega53ModelStore.DEFAULT_INSTRUMENTS.map { "$it.wav" }
+        else -> listOf("drums.wav", "bass.wav", "other.wav")
     }
     
     for (name in outputs) {

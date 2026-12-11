@@ -1,5 +1,7 @@
 ﻿package com.example.stemsplit.ui.main
 
+import com.example.stemsplit.Mega53ModelStore
+
 import android.media.MediaPlayer
 import android.util.Log
 import androidx.compose.animation.*
@@ -90,6 +92,13 @@ fun LiveMixerScreen(
                     MixerTrack("Instrumental", "🎸", it, VisionCyan)
                 },
             )
+        } else if (mode == "12-instrument") {
+            Mega53ModelStore.DEFAULT_INSTRUMENTS.mapNotNull { stemName ->
+                stemFile(stemsCacheDir, "$stemName.wav")?.let { file ->
+                    val label = stemName.replace('-', ' ').replaceFirstChar { it.uppercase() }
+                    MixerTrack(label, "🎵", file, VisionCyan)
+                }
+            }
         } else {
             listOfNotNull(
                 stemFile(stemsCacheDir, "drums.wav")?.let {
