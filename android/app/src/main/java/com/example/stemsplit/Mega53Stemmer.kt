@@ -53,18 +53,24 @@ class Mega53Stemmer(private val context: Context) {
             "Mega 53 model is not installed or failed SHA-256 validation."
         }
 
-        listener.onProgress("Decoding audio for Mega 53…", 0.03f)
-        val decoded = OnnxStemmer(context).decodeForMega53(inputFile.absolutePath)
-        require(decoded.length > 0) { "The selected audio file contains no samples." }
-
+        // Check before decoding: the decoder allocates temporary PCM buffers.
+        // 9 GB free was an unrealistic gate on 12 GB phones; the inference path
+        // uses one CPU thread and disk-backed stem accumulators.
         val memory = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memoryInfo = ActivityManager.MemoryInfo()
         memory.getMemoryInfo(memoryInfo)
-        val minimumFreeRam = 9L * 1024L * 1024L * 1024L
+        val minimumFreeRam = 5L * 1024L * 1024L * 1024L
         require(!memoryInfo.lowMemory && memoryInfo.availMem >= minimumFreeRam) {
-            "Mega 53 is memory-heavy and needs about 9 GB of currently free physical RAM. " +
-                "Close other apps and retry; virtual RAM is not counted."
+            "Mega 53 needs about 5 GB of currently available physical RAM. " +
+                "Close memory-heavy apps and retry; virtual RAM is not counted."
         }
+
+        listener.onProgress("Decoding audio for Mega 53…", 0.03f)
+        val decoded = OnnxStemmer(context).decodeForMega53(inputFile.absolutePath)
+        require(decoded.length > 0) { "The selected audio file contains no samples." }
+        // The decoder's temporary ShortArrays are now unreachable; collect them
+        // before creating ONNX tensors and mapped output buffers.
+        System.gc()
 
         outputDir.mkdirs()
         val workDir = File(outputDir, ".mega53-work").apply {
@@ -88,13 +94,6 @@ class Mega53Stemmer(private val context: Context) {
         val availableStorage = StatFs(outputDir.absolutePath).availableBytes
         require(availableStorage >= outputBytes + wavBytes + 256L * 1024L * 1024L) {
             "Not enough free storage for the temporary stems and WAV exports."
-        }
-
-        val padded = Array(2) { FloatArray(fullLength) }
-        for (channel in 0..1) {
-            val source = decoded.samples[min(channel, decoded.samples.lastIndex)]
-            val count = min(source.size, decoded.length)
-            System.arraycopy(source, 0, padded[channel], border, count)
         }
 
         val accumulators = mutableListOf<StemAccumulator>()
@@ -131,12 +130,22 @@ class Mega53Stemmer(private val context: Context) {
 
             for (chunk in 0 until chunkCount) {
                 val start = chunk * stride
-                for (channel in 0..1) {
-                    System.arraycopy(
-                        padded[channel], start,
-                        inputBuffer, channel * chunkSize,
-                        chunkSize
-                    )
+                inputBuffer.fill(0f)
+                val sourceStart = start - border
+                val sourceEnd = sourceStart + chunkSize
+                val copyStart = max(0, sourceStart)
+                val copyEnd = min(decoded.length, sourceEnd)
+                if (copyEnd > copyStart) {
+                    val destinationOffset = copyStart - sourceStart
+                    val copyLength = copyEnd - copyStart
+                    for (channel in 0..1) {
+                        val source = decoded.samples[min(channel, decoded.samples.lastIndex)]
+                        System.arraycopy(
+                            source, copyStart,
+                            inputBuffer, channel * chunkSize + destinationOffset,
+                            copyLength
+                        )
+                    }
                 }
 
                 val inputTensor = OnnxTensor.createTensor(
