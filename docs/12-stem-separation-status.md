@@ -15,6 +15,8 @@ The model has an internal vocal output slot because it is part of the published 
 
 The audio adapter decodes input to interleaved float32 PCM, delegates resampling/preparation to the native engine, and requests one inference segment at a time. The Android adapter calls the JNI facade signatures.
 
+The active legacy ONNX app flow has also been changed to instrumental-only: it no longer allocates or writes a vocal stem, the UI and live mixer do not show a vocal track, and both service/UI export allowlists exclude vocal files. The 2-output mode now writes only an instrumental mix; the 4-output model mode writes only drums, bass and other. The model graph still has an internal vocal head, but StemForge discards it.
+
 ## Model modes
 
 ### Lightweight mode — current baseline
@@ -76,7 +78,7 @@ Mega 53 already has kick, snare, toms and hi-hat labels, but not dedicated ride 
 
 ## Build verification
 
-The first GitHub Actions attempt failed during Android SDK setup on an Ubuntu 26.04 runner, before Gradle compilation began. The workflow now uses Ubuntu 24.04 and explicitly installs API 36, NDK 27.2.12479018 and CMake 3.22.1. The updated workflow still needs a successful run before the native build can be called verified.
+The Android build reached SDK setup on Ubuntu 24.04 but failed because android-actions/setup-android@v3 attempted to install the retired sdkmanager package named `tools`. The workflow now overrides that action's package list to install only `platform-tools`, then explicitly installs API 36, build-tools 36.0.0, NDK 27.2.12479018 and CMake 3.22.1. This correction and the latest Kotlin changes still need a successful CI run before the build can be called verified.
 
 ## Completion criteria
 
